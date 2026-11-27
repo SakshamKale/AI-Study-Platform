@@ -1,0 +1,54 @@
+# AI Study Platform Project Context
+
+## Purpose
+
+AI Study Platform is a learning-focused product and engineering project. Its goal is to help a user organise study material today, then progressively add reliable AI-assisted study workflows. The project is also a portfolio and learning vehicle for backend engineering, AI application engineering, security, testing, system design, and production operations.
+
+The project must be built for understanding, not for generating large amounts of code quickly. Each phase should produce code that the project owner can explain, test, document, and commit.
+
+## Product direction
+
+The current product lets authenticated users create and manage private study topics. The official roadmap plans the following product capabilities, but they are not implemented unless explicitly stated in `CURRENT_STATUS.md`:
+
+- Structured AI-generated notes
+- Syllabus and PDF processing
+- Quizzes, flashcards, and progress tracking
+- Grounded PDF chat with citations
+- A bounded study-coach agent
+- Moodle and calendar imports
+
+The long-term goal is a reliable, measurable, production-ready AI study platform, not merely a chatbot connected to an API.
+
+## Engineering principles
+
+- Use a modular monolith: one Spring Boot backend with logical modules as the product grows.
+- Keep business rules and authorization in backend code. Never trust an LLM to enforce access control.
+- Scope every user-owned database query to the authenticated user.
+- Add infrastructure only when the roadmap calls for it and a measured need justifies it.
+- Prefer PostgreSQL and pgvector initially; do not introduce a dedicated vector database, microservices, Kubernetes, Redis, or queues prematurely.
+- Treat AI output and uploaded content as untrusted until validated.
+- Measure reliability, quality, latency, and cost before optimising.
+
+## Current technology stack
+
+| Area | Current technology |
+|---|---|
+| Backend | Java 21, Spring Boot 4.1.2, Maven |
+| Data | PostgreSQL, Spring Data JPA, Hibernate |
+| Backend security | Spring Security, BCrypt, JJWT |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
+| Testing | JUnit 5, Mockito, Spring Boot integration testing, MockMvc |
+| Local development | Spring Boot on port 8080; Next.js on port 3000 |
+
+## Sources of truth
+
+Read these before making project decisions:
+
+1. `../AI Study Platform Updated Roadmap (Product, AI Reliability, Scale) (1).docx` for the full 20-phase roadmap and guiding principles.
+2. `../phases/PHASE-1.md`, `PHASE-2.md`, and `PHASE-3.md` for preserved phase records.
+3. This `project-context/` folder for the current factual summary.
+4. The source code when documentation and code disagree.
+
+## Known missing product information
+
+The repository does not currently define target user personas, a business model, a privacy policy, a public deployment target, or success metrics. Do not invent these details; record a decision when they are defined.
