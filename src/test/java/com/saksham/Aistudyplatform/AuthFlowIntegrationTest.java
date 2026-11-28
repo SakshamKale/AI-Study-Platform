@@ -87,6 +87,14 @@ class AuthFlowIntegrationTest {
                         .header("Authorization", "Bearer " + userAToken))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(delete("/api/topics/{id}", topicId)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/topics/{id}", topicId)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isNotFound());
+
         TestTransaction.flagForRollback();
     }
 

@@ -8,9 +8,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     headers: { "Content-Type": "application/json", ...options.headers },
   });
-  if (!response.ok) throw new Error((await response.text()) || "Something went wrong. Please try again.");
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  const responseText = await response.text();
+  if (!response.ok) throw new Error(responseText || "Something went wrong. Please try again.");
+  if (response.status === 204 || responseText.trim() === "") return undefined as T;
+  return JSON.parse(responseText) as T;
 }
 
 export const registerUser = (input: { name: string; email: string; password: string }) => request<UserResponse>("/auth/register", { method: "POST", body: JSON.stringify(input) });

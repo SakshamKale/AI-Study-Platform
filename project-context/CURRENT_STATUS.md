@@ -36,11 +36,11 @@ These are historical records; this documentation update did not rerun tests.
 
 ## Incomplete and planned work
 
-- Phase 1 lacks notes and an independent subject model compared with the official roadmap.
+- Phase 1 is formally narrowed for now: `subject` remains a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed. Note persistence and endpoints are deferred to Phase 4 AI Notes Generation.
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
 - No AI, PDF, quiz, progress, RAG, agent, calendar, Moodle, caching, queue, or scaling feature is implemented.
 
 ## Next development task
 
-Do not start AI integration immediately. First decide and document whether to complete or formally narrow the missing Phase 1 Notes and Subject scope. After that decision, prepare the approved design for Phase 4: AI Notes Generation.
+Choose the Phase 4 AI provider/client, then prepare the approved design for AI Notes Generation. The design must cover structured output validation, failure handling, ownership, and the new Note persistence/endpoints.

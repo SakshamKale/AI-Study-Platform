@@ -74,9 +74,9 @@ All topic endpoints require `Authorization: Bearer <JWT>`.
 | GET | `/api/topics` | None | List of current user's topics |
 | GET | `/api/topics/{id}` | None | Current user's topic |
 | PUT | `/api/topics/{id}` | `subject`, `topic` | Updated topic |
-| DELETE | `/api/topics/{id}` | None | Empty successful response |
+| DELETE | `/api/topics/{id}` | None | 204 No Content |
 
-The controller does not explicitly set success statuses for topic create/delete, so the current default success response is 200 rather than a documented 201/204 API contract.
+Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content and has no response body.
 
 ## Authentication and authorization flow
 

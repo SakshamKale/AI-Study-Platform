@@ -7,7 +7,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | Phase | Goal | Status | Evidence and gap |
 |---|---|---|---|
 | 0 | Foundation | Implemented; original evidence incomplete | Spring Boot application, Git history, Maven, PostgreSQL configuration, and working API endpoints exist. No separate preserved Phase 0 record exists. |
-| 1 | Topic CRUD | Partially completed | User-owned topic CRUD, DTOs, validation, exceptions, and tests exist. No Note entity/table/API exists. Subject is a text field, not an independent subject resource. |
+| 1 | Topic CRUD | Completed with formally narrowed scope | User-owned topic CRUD, DTOs, validation, exceptions, and tests exist. For now, `subject` remains text on `Topic`; an independent Subject model is deferred if needed. Note persistence and endpoints are deferred to Phase 4 AI Notes Generation. |
 | 2 | Authentication and security | Completed | Registration, login, BCrypt, JWT, stateless Spring Security, user isolation, and backend tests exist. |
 | 3 | React frontend | Completed for local scope | Next.js registration/login/topic screens, API integration, JWT session handling, responsive states, lint/build record, and manual browser testing are documented. |
 
@@ -56,12 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Resolve the Phase 1 scope decision before moving to Phase 4:
-
-1. Decide whether the official Phase 1 requirement for notes and a separate subject model remains in scope.
-2. If yes, plan and implement it as a small, documented Phase 1 completion task.
-3. If no, explicitly revise the Phase 1 specification and explain why the narrowed scope is accepted.
-4. Only then plan Phase 4 AI Notes Generation. Its design must include structured-output validation, authenticated ownership, timeouts, retries, and a model/provider decision before code changes.
+Phase 1 is formally narrowed for now. The next step is to choose the Phase 4 AI provider/client and design AI Notes Generation before code changes. The design must include structured-output validation, authenticated ownership, timeouts, retries, and the planned Note persistence/endpoints.
 
 ## Architecture sequence
 

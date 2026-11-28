@@ -16,15 +16,15 @@
 | Local API proxy | Next.js forwards `/backend-api/*` to Spring Boot | Lets browser requests work locally without adding a backend CORS policy yet. |
 | Temporary token storage | Frontend uses `sessionStorage` | It makes the Bearer-token flow easy to learn and clears when the browser tab closes. It is not the final production approach. |
 | Hibernate schema update | `ddl-auto=update` | Convenient for early local development. A migration tool is required before production database management. |
+| Phase 1 scope narrowed | `subject` remains text on `Topic`; no Note model or endpoints in Phase 1 | An independent Subject model is deferred until needed. Note persistence and endpoints will be built with Phase 4 AI Notes Generation, where they are required for generated notes. |
 | No premature infrastructure | No Redis, queues, microservices, Kubernetes, or dedicated vector database | The roadmap requires a measured reason before introducing operational complexity. |
 
 ## Future decisions not yet made
 
-- The provider and model strategy for AI Notes Generation.
+- The provider and client strategy for AI Notes Generation.
 - Whether to use Ollama locally, a hosted model API, or both.
 - Structured note output schema and validation library.
 - Production browser authentication design: secure HttpOnly cookies and CSRF protection are planned, but not designed.
 - Database migration tool choice.
 - Deployment target, domain, secret manager, monitoring stack, and backup strategy.
 - When pgvector, Redis, an async job table, a queue, or a separate AI worker becomes necessary.
-- Whether Phase 1 will add the missing Note and Subject models or explicitly narrow its scope.
