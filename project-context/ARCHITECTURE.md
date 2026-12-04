@@ -32,13 +32,13 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Package | Responsibility | Main classes |
 |---|---|---|
-| `controller` | Defines REST routes and validates request bodies | `AuthController`, `TopicController` |
-| `service` | Authentication, authorization, topic business logic, JWT processing | `AuthService`, `TopicService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
-| `repository` | JPA database access | `AppUserRepository`, `TopicRepository` |
-| `entity` | JPA table mappings | `AppUser`, `Topic` |
-| `dto` | API request and response shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse` |
+| `controller` | Defines REST routes and validates request bodies | `AuthController`, `TopicController`, `NoteController` |
+| `service` | Authentication, authorization, topic and note business logic, JWT processing, Jackson 3 list serialization | `AuthService`, `TopicService`, `NoteService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository` |
+| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource` |
+| `dto` | API request and response shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `NoteRequest`, `NoteResponse` |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
-| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler` and custom exceptions |
+| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `NoteNotFoundException` |
 
 ## Frontend architecture
 
@@ -66,17 +66,29 @@ The frontend stores the login token in browser `sessionStorage`. It manually add
 
 ### Authenticated topic endpoints
 
-All topic endpoints require `Authorization: Bearer <JWT>`.
+All topic and note endpoints require `Authorization: Bearer <JWT>`.
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| POST | `/api/topics` | `subject`, `topic` | Topic response |
+| POST | `/api/topics` | `subject`, `topic`, optional `important` | Topic response |
 | GET | `/api/topics` | None | List of current user's topics |
 | GET | `/api/topics/{id}` | None | Current user's topic |
-| PUT | `/api/topics/{id}` | `subject`, `topic` | Updated topic |
+| PUT | `/api/topics/{id}` | `subject`, `topic`, optional `important` | Updated topic |
 | DELETE | `/api/topics/{id}` | None | 204 No Content |
 
-Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content and has no response body.
+Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content, has no response body, and deletes owned child notes in the same `@Transactional` operation.
+
+### Authenticated note endpoints
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| POST | `/api/topics/{topicId}/notes` | `title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram` | Created manual note (`201 Created`) |
+| GET | `/api/topics/{topicId}/notes` | None | Current user's notes for that topic (`updatedAt` desc) |
+| GET | `/api/notes/{noteId}` | None | Current user's note |
+| PUT | `/api/notes/{noteId}` | `title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram` | Updated note (preserves original `source`) |
+| DELETE | `/api/notes/{noteId}` | None | 204 No Content |
+
+Non-owned or missing topics return `TopicNotFoundException` (`404`); non-owned or missing notes return `NoteNotFoundException` (`404`).
 
 ## Authentication and authorization flow
 
@@ -98,21 +110,36 @@ Topic creation currently uses Spring's default 200 success response. Topic delet
 
 ```text
 app_users
-  id              primary key
-  name            not null
-  email           not null, unique
-  password        not null; BCrypt hash
+  id                       primary key
+  name                     not null
+  email                    not null, unique
+  password                 not null; BCrypt hash
 
 topic
-  id              primary key
-  subject         not blank
-  topic           not blank
-  user_id         not null foreign key -> app_users.id
+  id                       primary key
+  subject                  not blank
+  topic                    not blank
+  important                boolean not null default false
+  user_id                  not null foreign key -> app_users.id
+
+notes
+  id                       primary key
+  topic_id                 not null foreign key -> topic.id
+  user_id                  not null foreign key -> app_users.id
+  title                    not null (max 200)
+  summary                  not null (TEXT)
+  key_concepts_json        not null (TEXT; JSON array)
+  examples_json            not null (TEXT; JSON array)
+  practice_questions_json  not null (TEXT; JSON array)
+  diagram                  nullable (TEXT; optional Mermaid diagram)
+  source                   not null (`MANUAL` | `AI`)
+  created_at               not null timestamp
+  updated_at               not null timestamp
 ```
 
-Relationship: one `AppUser` can own many `Topic` records. Each `Topic` has a lazy `@ManyToOne` reference to one owner.
+Relationships: one `AppUser` can own many `Topic` and `Note` records, and one `Topic` can have many `Note` records. Each `Topic` has a lazy `@ManyToOne` reference to one owner, and each `Note` has lazy `@ManyToOne` references to its `Topic` and owner `AppUser`. Deleting a `Topic` deletes its owned `Note` rows first inside a transaction.
 
-The current code has no `Subject` entity/table and no `Note` entity/table. Subject is stored as text on a topic.
+The current code has no `Subject` entity/table. Subject is stored as text on a topic. `NoteService` serializes the three list fields into `TEXT` columns using Spring Boot 4's Jackson 3 `tools.jackson.databind.ObjectMapper`.
 
 ## Data configuration
 
@@ -122,14 +149,16 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 
 ## Tests present
 
-- `TopicServiceTest`: owner-scoped topic CRUD service behavior.
+- `TopicServiceTest`: owner-scoped topic CRUD service behavior, `important` flag handling, and ordered child-note cleanup on topic delete.
+- `NoteServiceTest`: owner-scoped note CRUD service behavior, preserving `NoteSource` on update, and missing/non-owned rejections.
 - `AuthServiceTest`: registration hashing, duplicate email, valid and invalid login behavior.
 - `JwtAuthenticationFilterTest`: valid, invalid, and absent Bearer token behavior.
 - `GlobalExceptionHandlerTest`: duplicate email and invalid credentials status mapping.
 - `AuthFlowIntegrationTest`: registration, login, safe response fields, and cross-user topic isolation through the Spring Security filter chain; its transaction is rolled back.
+- `NoteFlowIntegrationTest`: important topic creation, owner-scoped note CRUD, `400` validation, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
 
 There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Documents/PDF processing, AI generation, notes, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.
+AI note generation (`NoteGenerator`, Gemini `RestClient`, `POST /api/topics/{topicId}/notes/generate`), frontend UI for notes and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.

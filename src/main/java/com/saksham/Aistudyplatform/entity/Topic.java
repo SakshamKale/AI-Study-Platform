@@ -1,4 +1,5 @@
 package com.saksham.Aistudyplatform.entity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -17,6 +18,9 @@ public class Topic {
     private String subject;
     @NotBlank(message = "Topic cannot be empty")
     private String topic;
+
+    @Column(nullable = false, columnDefinition = "boolean not null default false")
+    private boolean important = false;
     @ManyToOne(fetch = FetchType.LAZY)
 @JoinColumn(name = "user_id", nullable = false)
 private AppUser user;
@@ -41,6 +45,14 @@ private AppUser user;
 
     public void setTopic(String topic) {
         this.topic = topic;
+    }
+
+    public boolean isImportant() {
+        return important;
+    }
+
+    public void setImportant(boolean important) {
+        this.important = important;
     }
     public AppUser getUser() {
     return user;

@@ -10,6 +10,8 @@ public class TopicRequest {
     @NotBlank(message = "Topic is required")
     private String topic;
 
+    private Boolean important;
+
     public String getSubject() {
         return subject;
     }
@@ -24,5 +26,13 @@ public class TopicRequest {
 
     public void setTopic(String topic) {
         this.topic = topic;
+    }
+
+    public Boolean getImportant() {
+        return important;
+    }
+
+    public void setImportant(Boolean important) {
+        this.important = important;
     }
 }

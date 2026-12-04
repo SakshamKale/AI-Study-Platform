@@ -17,6 +17,8 @@ import org.mockito.Mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +28,7 @@ import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.Topic;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
+import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,6 +41,9 @@ class TopicServiceTest {
 
     @Mock
     private AppUserRepository appUserRepository;
+
+    @Mock
+    private NoteRepository noteRepository;
 
     @InjectMocks
     private TopicService topicService;
@@ -117,10 +123,26 @@ class TopicServiceTest {
         assertNotNull(result);
         assertEquals("Java", result.getSubject());
         assertEquals("OOP", result.getTopic());
+        assertEquals(false, result.isImportant());
         verify(appUserRepository).findByEmail(USER_EMAIL);
         ArgumentCaptor<Topic> savedTopic = ArgumentCaptor.forClass(Topic.class);
         verify(topicRepository).save(savedTopic.capture());
         assertEquals(user, savedTopic.getValue().getUser());
+    }
+
+    @Test
+    void createTopicSetsImportantWhenRequested() {
+        AppUser user = new AppUser("Student", USER_EMAIL, "encoded-password");
+        when(appUserRepository.findByEmail(USER_EMAIL)).thenReturn(Optional.of(user));
+        when(topicRepository.save(any(Topic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TopicRequest request = topicRequest("Java", "OOP");
+        request.setImportant(true);
+
+        var result = topicService.createTopic(request);
+
+        assertEquals(true, result.isImportant());
     }
 
     @Test
@@ -138,6 +160,27 @@ class TopicServiceTest {
         assertEquals("Collections", result.getTopic());
         verify(topicRepository).findByIdAndUserEmail(1L, USER_EMAIL);
         verify(topicRepository).save(existingTopic);
+    }
+
+    @Test
+    void updateTopicChangesImportantOnlyWhenItIsProvided() {
+        Topic existingTopic = topic("Java", "OOP");
+        existingTopic.setImportant(false);
+        when(topicRepository.findByIdAndUserEmail(1L, USER_EMAIL))
+                .thenReturn(Optional.of(existingTopic));
+        when(topicRepository.save(any(Topic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TopicRequest request = topicRequest("Java", "Collections");
+        request.setImportant(true);
+        var updated = topicService.updateTopic(1L, request);
+
+        assertEquals(true, updated.isImportant());
+
+        TopicRequest requestWithoutImportant = topicRequest("Java", "Streams");
+        var preserved = topicService.updateTopic(1L, requestWithoutImportant);
+
+        assertEquals(true, preserved.isImportant());
     }
 
     @Test
@@ -160,8 +203,10 @@ class TopicServiceTest {
 
         topicService.deleteTopic(1L);
 
-        verify(topicRepository).findByIdAndUserEmail(1L, USER_EMAIL);
-        verify(topicRepository).delete(topic);
+        InOrder deletionOrder = inOrder(noteRepository, topicRepository);
+        deletionOrder.verify(noteRepository)
+                .deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
+        deletionOrder.verify(topicRepository).delete(topic);
     }
 
     @Test
@@ -173,6 +218,7 @@ class TopicServiceTest {
                 () -> topicService.deleteTopic(1L));
 
         verify(topicRepository).findByIdAndUserEmail(1L, USER_EMAIL);
+        verify(noteRepository, never()).deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
         verify(topicRepository, never()).delete(any(Topic.class));
     }
 

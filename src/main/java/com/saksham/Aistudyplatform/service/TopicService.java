@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.saksham.Aistudyplatform.dto.TopicRequest;
 import com.saksham.Aistudyplatform.dto.TopicResponse;
@@ -11,17 +12,23 @@ import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.Topic;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
+import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 @Service
 public class TopicService {
 
     private final TopicRepository topicRepository;
-private final AppUserRepository appUserRepository;
+    private final AppUserRepository appUserRepository;
+    private final NoteRepository noteRepository;
 
-public TopicService(TopicRepository topicRepository, AppUserRepository appUserRepository) {
-    this.topicRepository = topicRepository;
-    this.appUserRepository = appUserRepository;
-}
+    public TopicService(
+            TopicRepository topicRepository,
+            AppUserRepository appUserRepository,
+            NoteRepository noteRepository) {
+        this.topicRepository = topicRepository;
+        this.appUserRepository = appUserRepository;
+        this.noteRepository = noteRepository;
+    }
 
     public TopicResponse createTopic(TopicRequest request) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -34,6 +41,7 @@ public TopicService(TopicRepository topicRepository, AppUserRepository appUserRe
     Topic topic = new Topic();
     topic.setSubject(request.getSubject());
     topic.setTopic(request.getTopic());
+    topic.setImportant(Boolean.TRUE.equals(request.getImportant()));
     topic.setUser(user);
 
     Topic savedTopic = topicRepository.save(topic);
@@ -73,12 +81,16 @@ public TopicService(TopicRepository topicRepository, AppUserRepository appUserRe
 
     topic.setSubject(request.getSubject());
     topic.setTopic(request.getTopic());
+    if (request.getImportant() != null) {
+        topic.setImportant(request.getImportant());
+    }
 
     Topic updatedTopic = topicRepository.save(topic);
 
     return convertToResponse(updatedTopic);
 }
 
+   @Transactional
    public void deleteTopic(Long id) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -87,6 +99,7 @@ public TopicService(TopicRepository topicRepository, AppUserRepository appUserRe
     Topic topic = topicRepository.findByIdAndUserEmail(id, email)
             .orElseThrow(() -> new TopicNotFoundException(id));
 
+    noteRepository.deleteByTopicIdAndUserEmail(id, email);
     topicRepository.delete(topic);
 }
 
@@ -94,7 +107,8 @@ public TopicService(TopicRepository topicRepository, AppUserRepository appUserRe
         return new TopicResponse(
                 topic.getId(),
                 topic.getSubject(),
-                topic.getTopic()
+                topic.getTopic(),
+                topic.isImportant()
         );
     }
     

@@ -16,14 +16,15 @@
 | Local API proxy | Next.js forwards `/backend-api/*` to Spring Boot | Lets browser requests work locally without adding a backend CORS policy yet. |
 | Temporary token storage | Frontend uses `sessionStorage` | It makes the Bearer-token flow easy to learn and clears when the browser tab closes. It is not the final production approach. |
 | Hibernate schema update | `ddl-auto=update` | Convenient for early local development. A migration tool is required before production database management. |
-| Phase 1 scope narrowed | `subject` remains text on `Topic`; no Note model or endpoints in Phase 1 | An independent Subject model is deferred until needed. Note persistence and endpoints will be built with Phase 4 AI Notes Generation, where they are required for generated notes. |
+| Phase 1 scope narrowed | `subject` remains text on `Topic`; no independent `Subject` model; `Note` built in Phase 4 | An independent Subject model is deferred until needed. Note persistence and endpoints were moved into Phase 4 Slice 1 alongside planned AI Notes Generation. |
+| Multiple structured notes per topic | `notes` table stores `title`, `summary`, `key_concepts_json`, `examples_json`, `practice_questions_json`, optional `diagram`, `source`, and timestamps | Supports both `MANUAL` and `AI` notes per topic, preserves `source` on edits, and avoids extra `@ElementCollection` join tables by storing validated list fields as JSON text via Jackson 3 (`tools.jackson.databind.ObjectMapper`). |
+| Topic `important` flag & child-note cleanup | `Topic.important` defaults to `false`; `@Transactional TopicService.deleteTopic` deletes owned child notes before deleting the topic | Allows marking important topics without breaking existing requests or existing PostgreSQL rows, and prevents foreign-key errors when deleting topics that contain notes. |
+| Planned Phase 4 AI provider & client | Design approved for **Gemini API** (`GEMINI_API_KEY`) via Spring `RestClient` behind a `NoteGenerator` interface (Slices 2–3); AI video/image URLs excluded | `RestClient` keeps zero extra dependencies and gives explicit control over timeouts, retries, and JSON validation; excluding AI-generated URLs avoids hallucinated links, while optional Mermaid `diagram` text covers diagrams. |
 | No premature infrastructure | No Redis, queues, microservices, Kubernetes, or dedicated vector database | The roadmap requires a measured reason before introducing operational complexity. |
 
 ## Future decisions not yet made
 
-- The provider and client strategy for AI Notes Generation.
-- Whether to use Ollama locally, a hosted model API, or both.
-- Structured note output schema and validation library.
+- Exact Gemini model identifier, prompt tuning, and error/retry threshold tuning for Slice 2.
 - Production browser authentication design: secure HttpOnly cookies and CSRF protection are planned, but not designed.
 - Database migration tool choice.
 - Deployment target, domain, secret manager, monitoring stack, and backup strategy.
