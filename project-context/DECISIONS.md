@@ -19,12 +19,12 @@
 | Phase 1 scope narrowed | `subject` remains text on `Topic`; no independent `Subject` model; `Note` built in Phase 4 | An independent Subject model is deferred until needed. Note persistence and endpoints were moved into Phase 4 Slice 1 alongside planned AI Notes Generation. |
 | Multiple structured notes per topic | `notes` table stores `title`, `summary`, `key_concepts_json`, `examples_json`, `practice_questions_json`, optional `diagram`, `source`, and timestamps | Supports both `MANUAL` and `AI` notes per topic, preserves `source` on edits, and avoids extra `@ElementCollection` join tables by storing validated list fields as JSON text via Jackson 3 (`tools.jackson.databind.ObjectMapper`). |
 | Topic `important` flag & child-note cleanup | `Topic.important` defaults to `false`; `@Transactional TopicService.deleteTopic` deletes owned child notes before deleting the topic | Allows marking important topics without breaking existing requests or existing PostgreSQL rows, and prevents foreign-key errors when deleting topics that contain notes. |
-| Planned Phase 4 AI provider & client | Design approved for **Gemini API** (`GEMINI_API_KEY`) via Spring `RestClient` behind a `NoteGenerator` interface (Slices 2–3); AI video/image URLs excluded | `RestClient` keeps zero extra dependencies and gives explicit control over timeouts, retries, and JSON validation; excluding AI-generated URLs avoids hallucinated links, while optional Mermaid `diagram` text covers diagrams. |
+| Phase 4 AI provider & client | **Gemini API** (`GEMINI_API_KEY`, default `gemini-2.5-flash`) via Spring `RestClient` behind `NoteGenerator` interface (Slice 2 implemented; endpoint wiring in Slice 3); AI video/image URLs excluded | `RestClient` keeps zero extra dependencies and gives explicit control over connect/read timeouts (`5s`/`20s`), bounded retries (`2`), structured JSON validation (`NoteValidationConstants` + Jakarta `Validator`), and safe `502`/`503`/`504` error mapping; excluding AI-generated URLs avoids hallucinated links, while optional Mermaid `diagram` text covers diagrams. |
 | No premature infrastructure | No Redis, queues, microservices, Kubernetes, or dedicated vector database | The roadmap requires a measured reason before introducing operational complexity. |
 
 ## Future decisions not yet made
 
-- Exact Gemini model identifier, prompt tuning, and error/retry threshold tuning for Slice 2.
+- Prompt and schema refinements for `GeminiNoteGenerator` (such as marking optional `diagram` as `"nullable": true` in `responseSchema`) and live Gemini verification in Slice 3.
 - Production browser authentication design: secure HttpOnly cookies and CSRF protection are planned, but not designed.
 - Database migration tool choice.
 - Deployment target, domain, secret manager, monitoring stack, and backup strategy.

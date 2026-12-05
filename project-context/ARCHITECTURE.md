@@ -36,9 +36,10 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `service` | Authentication, authorization, topic and note business logic, JWT processing, Jackson 3 list serialization | `AuthService`, `TopicService`, `NoteService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
 | `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository` |
 | `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource` |
-| `dto` | API request and response shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `NoteRequest`, `NoteResponse` |
+| `ai` | AI provider configuration, interface, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `NoteGenerator`, `GeminiNoteGenerator` |
+| `dto` | API request, response, and AI payload validation shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants` |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
-| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `NoteNotFoundException` |
+| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `NoteNotFoundException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
 
 ## Frontend architecture
 
@@ -145,15 +146,18 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 `application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
 
+It also configures `ai.gemini.*` (`gemini-2.5-flash`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `20000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key).
+
 Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database migration tool is configured.
 
 ## Tests present
 
+- `GeminiNoteGeneratorTest`: mocked HTTP (`MockRestServiceServer`) tests for Gemini payload parsing, diagram normalization, transient retries, timeout/rate-limit/auth failures, malformed JSON, Bean Validation errors, and blank API key handling.
 - `TopicServiceTest`: owner-scoped topic CRUD service behavior, `important` flag handling, and ordered child-note cleanup on topic delete.
 - `NoteServiceTest`: owner-scoped note CRUD service behavior, preserving `NoteSource` on update, and missing/non-owned rejections.
 - `AuthServiceTest`: registration hashing, duplicate email, valid and invalid login behavior.
 - `JwtAuthenticationFilterTest`: valid, invalid, and absent Bearer token behavior.
-- `GlobalExceptionHandlerTest`: duplicate email and invalid credentials status mapping.
+- `GlobalExceptionHandlerTest`: `409`, `401`, `502`, `503`, and `504` status mappings.
 - `AuthFlowIntegrationTest`: registration, login, safe response fields, and cross-user topic isolation through the Spring Security filter chain; its transaction is rolled back.
 - `NoteFlowIntegrationTest`: important topic creation, owner-scoped note CRUD, `400` validation, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
 
@@ -161,4 +165,4 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-AI note generation (`NoteGenerator`, Gemini `RestClient`, `POST /api/topics/{topicId}/notes/generate`), frontend UI for notes and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.
+AI note generation endpoint wiring (`POST /api/topics/{topicId}/notes/generate`), frontend UI for notes and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.

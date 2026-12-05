@@ -27,4 +27,31 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertEquals("Invalid email or password", response.getBody());
     }
+
+    @Test
+    void aiGenerationMapsToBadGatewayResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleAiGeneration(new AiGenerationException("upstream body must stay private"));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, response.getStatusCode());
+        assertEquals("AI note generation failed", response.getBody());
+    }
+
+    @Test
+    void aiRateLimitMapsToServiceUnavailableResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleAiRateLimit(new AiRateLimitException("rate limited"));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals("AI service is busy, please try again in a moment", response.getBody());
+    }
+
+    @Test
+    void aiTimeoutMapsToGatewayTimeoutResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleAiTimeout(new AiTimeoutException("timed out"));
+
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, response.getStatusCode());
+        assertEquals("AI service timed out, please try again", response.getBody());
+    }
 }

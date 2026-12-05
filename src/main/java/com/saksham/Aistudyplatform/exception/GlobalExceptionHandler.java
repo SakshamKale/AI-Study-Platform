@@ -58,4 +58,25 @@ public ResponseEntity<String> handleValidationErrors(
                 .status(HttpStatus.NOT_FOUND)
                 .body(ex.getMessage());
     }
+
+    @ExceptionHandler(AiGenerationException.class)
+    public ResponseEntity<String> handleAiGeneration(AiGenerationException ex) {
+        return ResponseEntity
+                .status(HttpStatus.BAD_GATEWAY)
+                .body("AI note generation failed");
+    }
+
+    @ExceptionHandler(AiRateLimitException.class)
+    public ResponseEntity<String> handleAiRateLimit(AiRateLimitException ex) {
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body("AI service is busy, please try again in a moment");
+    }
+
+    @ExceptionHandler(AiTimeoutException.class)
+    public ResponseEntity<String> handleAiTimeout(AiTimeoutException ex) {
+        return ResponseEntity
+                .status(HttpStatus.GATEWAY_TIMEOUT)
+                .body("AI service timed out, please try again");
+    }
 }

@@ -1,4 +1,4 @@
-# Phase 4: AI Notes Generation (In Progress — Slice 1 Complete)
+# Phase 4: AI Notes Generation (In Progress — Slices 1 & 2 Complete)
 
 ## 1. Overview
 
@@ -7,7 +7,7 @@ Phase 4 adds structured study notes per topic and AI-assisted note generation us
 To keep changes small and reviewable, Phase 4 is split into 4 slices:
 
 1. **Slice 1 (Implemented)**: `Note` persistence (`notes` table), owner-scoped `Note` CRUD APIs, `Topic.important` flag, child-note cleanup on topic deletion, and unit/integration tests.
-2. **Slice 2 (Planned)**: `AiProperties`, `NoteGenerator` interface, `GeneratedNotePayload` validation, and `GeminiNoteGenerator` (`RestClient` with connect/read timeouts, bounded retries, and `MockRestServiceServer` failure tests).
+2. **Slice 2 (Implemented)**: `AiProperties`, `NoteGenerator` interface, `NoteValidationConstants`, `GeneratedNotePayload` validation, `GeminiNoteGenerator` (`RestClient` with connect/read timeouts, bounded retries, prompt delimiting, JSON parsing + Jakarta `Validator`), AI exceptions (`502`/`503`/`504`), and `MockRestServiceServer` failure tests.
 3. **Slice 3 (Planned)**: Wire `POST /api/topics/{topicId}/notes/generate` in `NoteService` and `NoteController` with unit and integration tests.
 4. **Slice 4 (Planned)**: Frontend UI in `frontend/lib/api.ts` and `frontend/components/TopicDetailClient.tsx` (generate notes button, loading/error states, structured note display, edit/delete, and topic `important` support).
 
@@ -61,19 +61,57 @@ All endpoints require `Authorization: Bearer <JWT>`:
 
 ---
 
-## 3. Slice 1 Verification Evidence
+## 3. Slice 2 Implemented Scope (AI Client, Validation & Failure Handling)
 
-Surefire reports in `target/surefire-reports/` record 32 passing tests across 8 test classes (0 failures, 0 errors, 0 skipped):
+### Configuration & properties
 
-- `TopicServiceTest` (11 tests): owner-scoped CRUD, `important` default/update behavior, and ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup.
-- `NoteServiceTest` (8 tests): owner-scoped note CRUD, preserving `NoteSource` on update, and rejecting missing/non-owned topics and notes.
-- `NoteFlowIntegrationTest` (1 test): end-to-end `MockMvc` + Spring Security + PostgreSQL rollback test covering important topic creation, note CRUD, `400` validation errors, `404` cross-user isolation for User B, and deleting a topic that has saved notes.
-- Existing tests: `AuthServiceTest` (5), `JwtAuthenticationFilterTest` (3), `GlobalExceptionHandlerTest` (2), `AuthFlowIntegrationTest` (1), `AistudyplatformApplicationTests` (1).
+- `application.properties` defines `ai.gemini.*` settings with an empty default API key (`ai.gemini.api-key=${GEMINI_API_KEY:}`) so existing Spring context tests boot without a live key:
+  - `model=gemini-2.5-flash`
+  - `base-url=https://generativelanguage.googleapis.com`
+  - `connect-timeout-ms=5000`, `read-timeout-ms=20000`
+  - `max-retries=2`, `retry-delay-ms=500`, `max-output-tokens=2048`
+- `AiProperties` (`src/main/java/com/saksham/Aistudyplatform/ai/AiProperties.java`) binds `ai.gemini.*` configuration as a Spring component.
+
+### Shared validation & structured AI payload
+
+- `NoteValidationConstants` centralizes field limits (`TITLE_MAX=200`, `SUMMARY_MAX=5000`, `LIST_MAX_ITEMS=20`, `LIST_ITEM_MAX=500`, `DIAGRAM_MAX=10000`) shared by both `NoteRequest` and `GeneratedNotePayload`.
+- `GeneratedNotePayload` defines the validated AI output contract (`title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, and optional `diagram` normalized to `null` when blank).
+
+### `NoteGenerator` & `GeminiNoteGenerator`
+
+- `NoteGenerator` (`src/main/java/com/saksham/Aistudyplatform/ai/NoteGenerator.java`) exposes `GeneratedNotePayload generate(String subject, String topic)`.
+- `GeminiNoteGenerator` (`src/main/java/com/saksham/Aistudyplatform/ai/GeminiNoteGenerator.java`):
+  - Configures `SimpleClientHttpRequestFactory` connect/read timeouts on the injected `RestClient.Builder` and calls `restClientBuilder.build()` per request so `MockRestServiceServer` can bind in unit tests.
+  - Rejects blank `ai.gemini.api-key` immediately with `AiGenerationException` before any HTTP call.
+  - Sends `POST {baseUrl}/v1beta/models/{model}:generateContent` with the `x-goog-api-key` header (not in the URL).
+  - Escapes `<` / `>` and wraps `subject` and `topic` inside `<subject>` / `<topic>` delimiters as untrusted data, requesting structured JSON (`responseMimeType: "application/json"` + `responseSchema`, `maxOutputTokens`).
+  - Retries up to `maxRetries` (waiting `retryDelayMs`) only on transient `429`, `5xx`, or `ResourceAccessException` network/timeout failures; fails immediately without retry on non-429 `4xx` errors (`400`, `401`, etc.).
+  - Extracts `candidates[0].content.parts[0].text`, strips optional ```` ```mermaid ```` fences from `diagram` (normalizing blank diagrams to `null`), parses JSON via Jackson 3 `tools.jackson.databind.ObjectMapper`, and validates with Jakarta `Validator`.
+  - *(Open detail noted during review)*: `responseSchema()` does not yet mark `diagram` with `"nullable": true` for Gemini's OpenAPI schema dialect when `diagram` is `null`; this can be refined in Slice 3.
+
+### Exception handling
+
+- `GlobalExceptionHandler` maps:
+  - `AiGenerationException` -> `502 Bad Gateway` (`"AI note generation failed"`, hiding upstream details/keys)
+  - `AiRateLimitException` -> `503 Service Unavailable` (`"AI service is busy, please try again in a moment"`)
+  - `AiTimeoutException` -> `504 Gateway Timeout` (`"AI service timed out, please try again"`)
 
 ---
 
-## 4. Remaining Planned Work (Not Yet Implemented)
+## 4. Verification Evidence (Slices 1 & 2)
 
-- **Slice 2**: Gemini `RestClient` integration behind `NoteGenerator`, explicit connect/read timeouts, bounded transient retries, `GeneratedNotePayload` Bean Validation, and `502`/`504` error handling.
-- **Slice 3**: `POST /api/topics/{topicId}/notes/generate` endpoint and tests.
+Surefire reports in `target/surefire-reports/` record 46 passing tests across 9 test classes (0 failures, 0 errors, 0 skipped):
+
+- `GeminiNoteGeneratorTest` (11 tests, `MockRestServiceServer`): valid payload with diagram, `null`/blank diagram normalization, `503` retry recovery, exhausted `503`, exhausted `429`, immediate failure on `401` and `400` with no retries, `SocketTimeoutException` retry exhaustion (`AiTimeoutException`), malformed JSON and missing candidates, Bean Validation failure, and blank API key failing with zero HTTP calls.
+- `GlobalExceptionHandlerTest` (5 tests): existing `409`/`401` plus `502`, `503`, and `504` AI error mappings.
+- `TopicServiceTest` (11 tests): owner-scoped CRUD, `important` default/update behavior, and ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup.
+- `NoteServiceTest` (8 tests): owner-scoped note CRUD, preserving `NoteSource` on update, and rejecting missing/non-owned topics and notes.
+- `NoteFlowIntegrationTest` (1 test): end-to-end `MockMvc` + Spring Security + PostgreSQL rollback test covering important topic creation, note CRUD, `400` validation errors, `404` cross-user isolation for User B, and deleting a topic that has saved notes.
+- Existing tests: `AuthServiceTest` (5), `JwtAuthenticationFilterTest` (3), `AuthFlowIntegrationTest` (1), `AistudyplatformApplicationTests` (1).
+
+---
+
+## 5. Remaining Planned Work (Not Yet Implemented)
+
+- **Slice 3**: Wire `POST /api/topics/{topicId}/notes/generate` in `NoteService` and `NoteController` with ownership check before AI invocation, unit tests, and `MockMvc` integration tests (plus adding `"nullable": true` for `diagram` in `GeminiNoteGenerator.responseSchema()`).
 - **Slice 4**: Frontend UI for AI note generation, structured note viewing/editing/deleting, and topic `important` toggle/display.

@@ -15,7 +15,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 
 | Phase | Planned outcome | Status |
 |---|---|---|
-| 4 | Generate structured notes from topics; validate output; handle model failures | In progress (Slice 1 of 4 complete) |
+| 4 | Generate structured notes from topics; validate output; handle model failures | In progress (Slices 1 & 2 of 4 complete) |
 | 5 | Upload PDF, extract text/topics, and let the user review results | Planned |
 | 6 | Generate quizzes/flashcards and track attempts and scores | Planned |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | Planned |
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 Slice 1 (`Note` persistence, owner-scoped Note CRUD APIs, `Topic.important`, child-note cleanup on topic delete, and backend tests) is complete. The next step is **Phase 4 Slice 2**: implement `AiProperties`, the `NoteGenerator` interface, `GeneratedNotePayload` validation, and `GeminiNoteGenerator` using Spring `RestClient` with explicit connect/read timeouts, bounded retries, and failure tests before wiring Slice 3 (`POST /api/topics/{topicId}/notes/generate`) and Slice 4 (frontend UI).
+Phase 4 Slice 1 (`Note` persistence, Note CRUD, `Topic.important`, child-note cleanup) and Slice 2 (`AiProperties`, `NoteGenerator`, `GeneratedNotePayload`, `GeminiNoteGenerator` with timeouts/retries/validation, and `502`/`503`/`504` error handling) are complete. The next step is **Phase 4 Slice 3**: wire `POST /api/topics/{topicId}/notes/generate` in `NoteService` and `NoteController` with ownership checks before AI invocation, add unit and `MockMvc` integration tests (and add `"nullable": true` for `diagram` in `GeminiNoteGenerator.responseSchema()`), before moving to Slice 4 (frontend UI).
 
 ## Architecture sequence
 

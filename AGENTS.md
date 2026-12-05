@@ -53,7 +53,3 @@ For each meaningful feature:
 ## Quality standard
 
 A phase is complete only when the implemented scope works, relevant normal and failure scenarios are tested, the owner understands the flow and decisions, documentation reflects actual code, and a clean Git commit exists. AI phases also require appropriate security and evaluation evidence.
-
-## Current priority
-
-Phase 1 is partially complete against the official roadmap because Notes and an independent Subject model are absent. Do not begin Phase 4 until the project owner decides whether to complete or formally narrow that Phase 1 scope.

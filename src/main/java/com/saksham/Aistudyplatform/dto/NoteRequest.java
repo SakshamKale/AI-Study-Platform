@@ -9,26 +9,26 @@ import jakarta.validation.constraints.Size;
 public class NoteRequest {
 
     @NotBlank
-    @Size(max = 200)
+    @Size(max = NoteValidationConstants.TITLE_MAX)
     private String title;
 
     @NotBlank
-    @Size(max = 5000)
+    @Size(max = NoteValidationConstants.SUMMARY_MAX)
     private String summary;
 
     @NotEmpty
-    @Size(max = 20)
-    private List<@NotBlank @Size(max = 500) String> keyConcepts;
+    @Size(max = NoteValidationConstants.LIST_MAX_ITEMS)
+    private List<@NotBlank @Size(max = NoteValidationConstants.LIST_ITEM_MAX) String> keyConcepts;
 
     @NotEmpty
-    @Size(max = 20)
-    private List<@NotBlank @Size(max = 500) String> examples;
+    @Size(max = NoteValidationConstants.LIST_MAX_ITEMS)
+    private List<@NotBlank @Size(max = NoteValidationConstants.LIST_ITEM_MAX) String> examples;
 
     @NotEmpty
-    @Size(max = 20)
-    private List<@NotBlank @Size(max = 500) String> practiceQuestions;
+    @Size(max = NoteValidationConstants.LIST_MAX_ITEMS)
+    private List<@NotBlank @Size(max = NoteValidationConstants.LIST_ITEM_MAX) String> practiceQuestions;
 
-    @Size(max = 10000)
+    @Size(max = NoteValidationConstants.DIAGRAM_MAX)
     private String diagram;
 
     public String getTitle() { return title; }
