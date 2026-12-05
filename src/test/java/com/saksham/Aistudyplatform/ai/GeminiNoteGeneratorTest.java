@@ -78,6 +78,16 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
+    void literalNullDiagramNormalizesToNull() throws Exception {
+        TestContext context = testContext(0, API_KEY);
+        context.server.expect(requestTo(GENERATION_URL))
+                .andRespond(withSuccess(geminiResponse(validPayload("null")), MediaType.APPLICATION_JSON));
+
+        assertNull(context.generator.generate("Math", "Sets").getDiagram());
+        context.server.verify();
+    }
+
+    @Test
     void serviceUnavailableThenSuccessRetriesAndReturnsPayload() throws Exception {
         TestContext context = testContext(2, API_KEY);
         context.server.expect(requestTo(GENERATION_URL)).andRespond(withServiceUnavailable());

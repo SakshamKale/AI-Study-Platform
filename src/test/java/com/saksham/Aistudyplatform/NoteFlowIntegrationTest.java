@@ -2,6 +2,11 @@ package com.saksham.Aistudyplatform;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -25,6 +31,11 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saksham.Aistudyplatform.ai.NoteGenerator;
+import com.saksham.Aistudyplatform.dto.GeneratedNotePayload;
+import com.saksham.Aistudyplatform.exception.AiGenerationException;
+import com.saksham.Aistudyplatform.exception.AiRateLimitException;
+import com.saksham.Aistudyplatform.exception.AiTimeoutException;
 
 @SpringBootTest
 @Transactional
@@ -35,6 +46,9 @@ class NoteFlowIntegrationTest {
 
     @Autowired
     private FilterChainProxy springSecurityFilterChain;
+
+    @MockitoBean
+    private NoteGenerator noteGenerator;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockMvc mockMvc;
@@ -56,8 +70,13 @@ class NoteFlowIntegrationTest {
         String userAToken = login(userAEmail, password);
         long topicId = createImportantTopic(userAToken);
 
+        when(noteGenerator.generate("Java", "Collections"))
+                .thenReturn(generatedPayload());
+        generateAiNote(userAToken, topicId);
+        listNotes(userAToken, topicId, 1);
+
         long noteId = createNote(userAToken, topicId, "Lists");
-        listNotes(userAToken, topicId);
+        listNotes(userAToken, topicId, 2);
         getNote(userAToken, noteId);
         updateNote(userAToken, noteId, "Updated Lists");
 
@@ -67,8 +86,30 @@ class NoteFlowIntegrationTest {
                         .content("{\"title\":\"\"}"))
                 .andExpect(status().isBadRequest());
 
+        doThrow(new AiTimeoutException("timeout"))
+                .when(noteGenerator).generate("Java", "Collections");
+        mockMvc.perform(post("/api/topics/{topicId}/notes/generate", topicId)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isGatewayTimeout());
+        listNotes(userAToken, topicId, 2);
+
+        doThrow(new AiRateLimitException("rate limited"))
+                .when(noteGenerator).generate("Java", "Collections");
+        mockMvc.perform(post("/api/topics/{topicId}/notes/generate", topicId)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isServiceUnavailable());
+        listNotes(userAToken, topicId, 2);
+
+        doThrow(new AiGenerationException("generation failed"))
+                .when(noteGenerator).generate("Java", "Collections");
+        mockMvc.perform(post("/api/topics/{topicId}/notes/generate", topicId)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isBadGateway());
+        listNotes(userAToken, topicId, 2);
+
         register(userBEmail, password);
         String userBToken = login(userBEmail, password);
+        clearInvocations(noteGenerator);
         assertUserBCannotAccessUserANotes(userBToken, topicId, noteId);
 
         mockMvc.perform(delete("/api/notes/{noteId}", noteId)
@@ -94,6 +135,11 @@ class NoteFlowIntegrationTest {
 
     private void assertUserBCannotAccessUserANotes(
             String userBToken, long topicId, long noteId) throws Exception {
+        mockMvc.perform(post("/api/topics/{topicId}/notes/generate", topicId)
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isNotFound());
+        verify(noteGenerator, never()).generate("Java", "Collections");
+
         mockMvc.perform(post("/api/topics/{topicId}/notes", topicId)
                         .header("Authorization", "Bearer " + userBToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -151,6 +197,17 @@ class NoteFlowIntegrationTest {
         return response.path("id").asLong();
     }
 
+    private long generateAiNote(String token, long topicId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/topics/{topicId}/notes/generate", topicId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertEquals("AI", response.path("source").asText());
+        return response.path("id").asLong();
+    }
+
     private long createNote(String token, long topicId, String title) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/topics/{topicId}/notes", topicId)
                         .header("Authorization", "Bearer " + token)
@@ -164,13 +221,13 @@ class NoteFlowIntegrationTest {
         return response.path("id").asLong();
     }
 
-    private void listNotes(String token, long topicId) throws Exception {
+    private void listNotes(String token, long topicId, int expectedCount) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/topics/{topicId}/notes", topicId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn();
 
-        assertEquals(1, objectMapper.readTree(result.getResponse().getContentAsString()).size());
+        assertEquals(expectedCount, objectMapper.readTree(result.getResponse().getContentAsString()).size());
     }
 
     private void getNote(String token, long noteId) throws Exception {
@@ -196,6 +253,16 @@ class NoteFlowIntegrationTest {
         return "{\"title\":\"" + title + "\",\"summary\":\"Summary\","
                 + "\"keyConcepts\":[\"Concept\"],\"examples\":[\"Example\"],"
                 + "\"practiceQuestions\":[\"Question\"],\"diagram\":\"\"}";
+    }
+
+    private GeneratedNotePayload generatedPayload() {
+        GeneratedNotePayload payload = new GeneratedNotePayload();
+        payload.setTitle("AI Collections Note");
+        payload.setSummary("A generated summary");
+        payload.setKeyConcepts(java.util.List.of("Lists"));
+        payload.setExamples(java.util.List.of("ArrayList"));
+        payload.setPracticeQuestions(java.util.List.of("When should you use a list?"));
+        return payload;
     }
 
     private record RegistrationRequest(String name, String email, String password) { }

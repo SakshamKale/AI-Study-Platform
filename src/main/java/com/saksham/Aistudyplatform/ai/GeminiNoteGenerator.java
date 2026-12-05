@@ -154,12 +154,16 @@ public class GeminiNoteGenerator implements NoteGenerator {
                         "keyConcepts", listSchema(),
                         "examples", listSchema(),
                         "practiceQuestions", listSchema(),
-                        "diagram", stringSchema(NoteValidationConstants.DIAGRAM_MAX)),
+                        "diagram", nullableStringSchema(NoteValidationConstants.DIAGRAM_MAX)),
                 "required", List.of("title", "summary", "keyConcepts", "examples", "practiceQuestions"));
     }
 
     private Map<String, Object> stringSchema(int maxLength) {
         return Map.of("type", "STRING", "maxLength", maxLength);
+    }
+
+    private Map<String, Object> nullableStringSchema(int maxLength) {
+        return Map.of("type", "STRING", "maxLength", maxLength, "nullable", true);
     }
 
     private Map<String, Object> listSchema() {
@@ -235,7 +239,7 @@ public class GeminiNoteGenerator implements NoteGenerator {
 
     private void normalizeDiagram(GeneratedNotePayload payload) {
         String diagram = payload.getDiagram();
-        if (diagram == null || diagram.isBlank()) {
+        if (diagram == null || diagram.isBlank() || "null".equalsIgnoreCase(diagram.trim())) {
             payload.setDiagram(null);
             return;
         }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -21,12 +22,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.saksham.Aistudyplatform.dto.NoteRequest;
+import com.saksham.Aistudyplatform.dto.GeneratedNotePayload;
+import com.saksham.Aistudyplatform.ai.NoteGenerator;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.Note;
 import com.saksham.Aistudyplatform.entity.NoteSource;
 import com.saksham.Aistudyplatform.entity.Topic;
 import com.saksham.Aistudyplatform.exception.NoteNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
+import com.saksham.Aistudyplatform.exception.AiGenerationException;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 
@@ -43,6 +47,9 @@ class NoteServiceTest {
     @Mock
     private NoteRepository noteRepository;
 
+    @Mock
+    private NoteGenerator noteGenerator;
+
     private NoteService noteService;
     private AppUser user;
     private Topic topic;
@@ -52,7 +59,7 @@ class NoteServiceTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(USER_EMAIL, null, List.of())
         );
-        noteService = new NoteService(topicRepository, noteRepository, new JsonMapper());
+        noteService = new NoteService(topicRepository, noteRepository, new JsonMapper(), noteGenerator);
         user = new AppUser("Student", USER_EMAIL, "encoded-password");
         topic = new Topic();
         topic.setUser(user);
@@ -95,6 +102,51 @@ class NoteServiceTest {
         verify(noteRepository, never()).save(any(Note.class));
         verify(noteRepository, never())
                 .findByTopicIdAndUserEmailOrderByUpdatedAtDesc(99L, USER_EMAIL);
+    }
+
+    @Test
+    void generateNoteSavesAiNoteForOwnedTopic() {
+        when(topicRepository.findByIdAndUserEmail(1L, USER_EMAIL))
+                .thenReturn(Optional.of(topic));
+        when(noteGenerator.generate("Java", "Collections"))
+                .thenReturn(generatedPayload());
+        when(noteRepository.save(any(Note.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = noteService.generateNote(1L);
+
+        assertEquals("Generated Collections", response.getTitle());
+        assertEquals(NoteSource.AI, response.getSource());
+        ArgumentCaptor<Note> noteCaptor = ArgumentCaptor.forClass(Note.class);
+        verify(noteRepository).save(noteCaptor.capture());
+        assertEquals(NoteSource.AI, noteCaptor.getValue().getSource());
+        assertEquals(topic, noteCaptor.getValue().getTopic());
+        assertEquals(user, noteCaptor.getValue().getUser());
+    }
+
+    @Test
+    void generateNoteRejectsMissingOrNonOwnedTopicBeforeCallingAi() {
+        when(topicRepository.findByIdAndUserEmail(99L, USER_EMAIL))
+                .thenReturn(Optional.empty());
+
+        assertThrows(TopicNotFoundException.class,
+                () -> noteService.generateNote(99L));
+
+        verifyNoInteractions(noteGenerator);
+        verify(noteRepository, never()).save(any(Note.class));
+    }
+
+    @Test
+    void generateNotePropagatesAiFailureWithoutSaving() {
+        when(topicRepository.findByIdAndUserEmail(1L, USER_EMAIL))
+                .thenReturn(Optional.of(topic));
+        when(noteGenerator.generate("Java", "Collections"))
+                .thenThrow(new AiGenerationException("upstream failure"));
+
+        assertThrows(AiGenerationException.class,
+                () -> noteService.generateNote(1L));
+
+        verify(noteRepository, never()).save(any(Note.class));
     }
 
     @Test
@@ -193,5 +245,15 @@ class NoteServiceTest {
         note.setPracticeQuestionsJson("[\"Question\"]");
         note.setSource(source);
         return note;
+    }
+
+    private GeneratedNotePayload generatedPayload() {
+        GeneratedNotePayload payload = new GeneratedNotePayload();
+        payload.setTitle("Generated Collections");
+        payload.setSummary("Generated summary");
+        payload.setKeyConcepts(List.of("Concept"));
+        payload.setExamples(List.of("Example"));
+        payload.setPracticeQuestions(List.of("Question"));
+        return payload;
     }
 }

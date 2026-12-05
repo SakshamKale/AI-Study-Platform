@@ -6,6 +6,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.saksham.Aistudyplatform.ai.NoteGenerator;
+import com.saksham.Aistudyplatform.dto.GeneratedNotePayload;
 import com.saksham.Aistudyplatform.dto.NoteRequest;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.entity.Note;
@@ -26,14 +28,17 @@ public class NoteService {
     private final TopicRepository topicRepository;
     private final NoteRepository noteRepository;
     private final ObjectMapper objectMapper;
+    private final NoteGenerator noteGenerator;
 
     public NoteService(
             TopicRepository topicRepository,
             NoteRepository noteRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            NoteGenerator noteGenerator) {
         this.topicRepository = topicRepository;
         this.noteRepository = noteRepository;
         this.objectMapper = objectMapper;
+        this.noteGenerator = noteGenerator;
     }
 
     @Transactional
@@ -46,6 +51,21 @@ public class NoteService {
         note.setUser(topic.getUser());
         note.setSource(NoteSource.MANUAL);
         applyRequest(note, request);
+
+        return toResponse(noteRepository.save(note));
+    }
+
+    @Transactional
+    public NoteResponse generateNote(Long topicId) {
+        String email = authenticatedEmail();
+        Topic topic = findOwnedTopic(topicId, email);
+        GeneratedNotePayload payload = noteGenerator.generate(topic.getSubject(), topic.getTopic());
+
+        Note note = new Note();
+        note.setTopic(topic);
+        note.setUser(topic.getUser());
+        note.setSource(NoteSource.AI);
+        applyGeneratedPayload(note, payload);
 
         return toResponse(noteRepository.save(note));
     }
@@ -99,6 +119,15 @@ public class NoteService {
         note.setExamplesJson(writeList(request.getExamples()));
         note.setPracticeQuestionsJson(writeList(request.getPracticeQuestions()));
         note.setDiagram(normalizeDiagram(request.getDiagram()));
+    }
+
+    private void applyGeneratedPayload(Note note, GeneratedNotePayload payload) {
+        note.setTitle(payload.getTitle());
+        note.setSummary(payload.getSummary());
+        note.setKeyConceptsJson(writeList(payload.getKeyConcepts()));
+        note.setExamplesJson(writeList(payload.getExamples()));
+        note.setPracticeQuestionsJson(writeList(payload.getPracticeQuestions()));
+        note.setDiagram(normalizeDiagram(payload.getDiagram()));
     }
 
     private String writeList(List<String> values) {

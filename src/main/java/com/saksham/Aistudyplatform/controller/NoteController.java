@@ -37,6 +37,12 @@ public class NoteController {
         return noteService.createNote(topicId, request);
     }
 
+    @PostMapping("/topics/{topicId}/notes/generate")
+    @ResponseStatus(HttpStatus.CREATED)
+    public NoteResponse generateNote(@PathVariable Long topicId) {
+        return noteService.generateNote(topicId);
+    }
+
     @GetMapping("/topics/{topicId}/notes")
     public List<NoteResponse> getNotesByTopic(@PathVariable Long topicId) {
         return noteService.getNotesByTopic(topicId);

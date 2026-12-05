@@ -84,6 +84,7 @@ Topic creation currently uses Spring's default 200 success response. Topic delet
 | Method | Path | Request | Response |
 |---|---|---|---|
 | POST | `/api/topics/{topicId}/notes` | `title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram` | Created manual note (`201 Created`) |
+| POST | `/api/topics/{topicId}/notes/generate` | None | AI-generated note saved with `source = AI` (`201 Created`; `502`/`503`/`504` on AI failure) |
 | GET | `/api/topics/{topicId}/notes` | None | Current user's notes for that topic (`updatedAt` desc) |
 | GET | `/api/notes/{noteId}` | None | Current user's note |
 | PUT | `/api/notes/{noteId}` | `title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram` | Updated note (preserves original `source`) |
@@ -152,17 +153,17 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 
 ## Tests present
 
-- `GeminiNoteGeneratorTest`: mocked HTTP (`MockRestServiceServer`) tests for Gemini payload parsing, diagram normalization, transient retries, timeout/rate-limit/auth failures, malformed JSON, Bean Validation errors, and blank API key handling.
+- `GeminiNoteGeneratorTest`: mocked HTTP (`MockRestServiceServer`) tests for Gemini payload parsing, `null`/blank/`"null"` diagram normalization, transient retries, timeout/rate-limit/auth failures, malformed JSON, Bean Validation errors, and blank API key handling.
 - `TopicServiceTest`: owner-scoped topic CRUD service behavior, `important` flag handling, and ordered child-note cleanup on topic delete.
-- `NoteServiceTest`: owner-scoped note CRUD service behavior, preserving `NoteSource` on update, and missing/non-owned rejections.
+- `NoteServiceTest`: owner-scoped manual note CRUD, AI `generateNote` flow (ownership check before AI call, failure propagation without saving), preserving `NoteSource` on update, and missing/non-owned rejections.
 - `AuthServiceTest`: registration hashing, duplicate email, valid and invalid login behavior.
 - `JwtAuthenticationFilterTest`: valid, invalid, and absent Bearer token behavior.
 - `GlobalExceptionHandlerTest`: `409`, `401`, `502`, `503`, and `504` status mappings.
 - `AuthFlowIntegrationTest`: registration, login, safe response fields, and cross-user topic isolation through the Spring Security filter chain; its transaction is rolled back.
-- `NoteFlowIntegrationTest`: important topic creation, owner-scoped note CRUD, `400` validation, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
+- `NoteFlowIntegrationTest`: important topic creation, AI note generation (`201`, mocked `NoteGenerator`), owner-scoped note CRUD, `400` validation, `504`/`503`/`502` AI failure handling, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
 
 There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-AI note generation endpoint wiring (`POST /api/topics/{topicId}/notes/generate`), frontend UI for notes and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.
+Frontend UI for notes, AI note generation, and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.
