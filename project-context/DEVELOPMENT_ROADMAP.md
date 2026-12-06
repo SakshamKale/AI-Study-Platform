@@ -15,7 +15,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 
 | Phase | Planned outcome | Status |
 |---|---|---|
-| 4 | Generate structured notes from topics; validate output; handle model failures | In progress (Slices 1–3 of 4 complete) |
+| 4 | Generate structured notes from topics; validate output; handle model failures | Slices 1–4 implemented; live AI generation confirmed; remaining browser scenarios need verification |
 | 5 | Upload PDF, extract text/topics, and let the user review results | Planned |
 | 6 | Generate quizzes/flashcards and track attempts and scores | Planned |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | Planned |
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 backend Slices 1–3 (`Note` persistence/CRUD, `Topic.important`, `GeminiNoteGenerator` with timeouts/retries/validation, and `POST /api/topics/{topicId}/notes/generate`) are complete and verified with mocked AI tests. The next step is **Phase 4 Slice 4**: build the frontend UI (`frontend/lib/api.ts`, `TopicDetailClient.tsx`, and topic `important` toggle/display) and verify the full flow end-to-end with a live `GEMINI_API_KEY`.
+Phase 4 Slices 1–4 are implemented: backend Note persistence/CRUD, `Topic.important`, Gemini reliability handling, the AI generation endpoint, and the frontend note/importance UI. Live AI generation has been confirmed with the configured `gemini-flash-latest` model. The next step is to verify the remaining browser scenarios, then finalize Phase 4 documentation and create a clean commit.
 
 ## Architecture sequence
 

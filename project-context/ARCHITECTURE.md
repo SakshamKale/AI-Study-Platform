@@ -47,14 +47,14 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 |---|---|
 | `frontend/app/login/page.tsx` | Login form and JWT session creation |
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
-| `frontend/app/topics/page.tsx` | User topic list and create/update/delete interactions |
+| `frontend/app/topics/page.tsx` | User topic list, important badge/toggle, and create/update/delete interactions |
 | `frontend/app/topics/[id]/page.tsx` | Server route wrapper for an individual topic |
-| `frontend/components/TopicDetailClient.tsx` | Client-side individual topic retrieval and deletion |
-| `frontend/lib/api.ts` | Typed browser requests to the Spring API |
+| `frontend/components/TopicDetailClient.tsx` | Client-side topic, importance, AI generation, note display/edit/delete, and topic deletion interactions |
+| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, and notes |
 | `frontend/lib/session.ts` | `sessionStorage` token and name helpers |
 | `frontend/next.config.ts` | Local API rewrite rule |
 
-The frontend stores the login token in browser `sessionStorage`. It manually adds `Authorization: Bearer <token>` to protected topic requests. This is the current learning/local approach, not the final production authentication design.
+The frontend stores the login token in browser `sessionStorage`. It manually adds `Authorization: Bearer <token>` to protected topic and note requests. This is the current learning/local approach, not the final production authentication design.
 
 ## API surface
 
@@ -147,7 +147,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 `application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
 
-It also configures `ai.gemini.*` (`gemini-2.5-flash`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `20000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key).
+It also configures `ai.gemini.*` (`gemini-flash-latest`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `20000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
 
 Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database migration tool is configured.
 
@@ -166,4 +166,4 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Frontend UI for notes, AI note generation, and `Topic.important`, documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only.
+Documents/PDF processing, quiz/progress, RAG, pgvector, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment are planned roadmap modules only. Frontend notes, AI generation, and `Topic.important` UI are implemented for the local Slice 4 scope. The owner has confirmed live AI note generation works with `gemini-flash-latest`; the remaining browser smoke-test coverage (note editing/deletion, topic importance, and failure states) still needs to be recorded.

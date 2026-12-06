@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -29,6 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class GeminiNoteGenerator implements NoteGenerator {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(GeminiNoteGenerator.class);
 
     private final AiProperties aiProperties;
     private final RestClient.Builder restClientBuilder;
@@ -68,6 +72,8 @@ public class GeminiNoteGenerator implements NoteGenerator {
 
                 return parseAndValidate(responseBody);
             } catch (ResourceAccessException exception) {
+                LOGGER.warn("Gemini request access failure (attempt {}/{}): {}",
+                        attempt, maxAttempts, exceptionType(exception));
                 if (attempt < maxAttempts) {
                     waitBeforeRetry();
                     continue;
@@ -79,6 +85,8 @@ public class GeminiNoteGenerator implements NoteGenerator {
                 throw new AiGenerationException("AI service could not be reached", exception);
             } catch (RestClientResponseException exception) {
                 int status = exception.getStatusCode().value();
+                LOGGER.warn("Gemini response failure (attempt {}/{}; status={}): {}",
+                        attempt, maxAttempts, status, exceptionType(exception));
                 if (isTransientStatus(status) && attempt < maxAttempts) {
                     waitBeforeRetry();
                     continue;
@@ -89,11 +97,24 @@ public class GeminiNoteGenerator implements NoteGenerator {
                 }
                 throw new AiGenerationException("AI service returned an unsuccessful response", exception);
             } catch (RestClientException exception) {
+                LOGGER.warn("Gemini client failure (attempt {}/{}): {}",
+                        attempt, maxAttempts, exceptionType(exception));
                 throw new AiGenerationException("AI service request failed", exception);
+            } catch (AiGenerationException exception) {
+                LOGGER.warn("Gemini response validation failure: {}", exception.getMessage());
+                throw exception;
             }
         }
 
         throw new AiGenerationException("AI service request failed");
+    }
+
+    private String exceptionType(Throwable exception) {
+        Throwable cause = exception.getCause();
+        return cause == null
+                ? exception.getClass().getSimpleName()
+                : exception.getClass().getSimpleName() + " (cause: "
+                        + cause.getClass().getSimpleName() + ")";
     }
 
     private RestClient.Builder configureTimeouts(RestClient.Builder builder) {
