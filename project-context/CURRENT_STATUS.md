@@ -3,8 +3,8 @@
 ## Repository state
 
 - Branch: `main`.
-- Latest recorded commits include `a754907 slice 2`, `ffffdd9 Phase 4 Slice 1: add Note CRUD, Topic important flag, and docs`, and `ce191d8 Docs: finalize Phase 1 scope and fix topic delete 204 response`.
-- Uncommitted working-tree changes currently hold Phase 4 Slice 4 frontend work, the configured Gemini model update, and safe Gemini diagnostic logging: typed note APIs, topic importance display/toggle, AI generation, structured note display, note edit/delete, and responsive styles.
+- Latest recorded commits include `b8ca744 Phase 4:slice 4 frontend and ui`, `9b8aa3b slice 4`, and `11eab01 Phase 4 Slice 3: wire AI note generation endpoint and update docs`.
+- Working tree updates align Phase 4 documentation (`phases/PHASE-4.md`, `project-context/*`) with the committed Slice 4 code.
 
 ## What works now
 
@@ -15,7 +15,7 @@
 - JWT-based stateless authentication.
 - JWT-protected, owner-scoped topic create/read/update/delete operations, including optional `important` flag (`boolean`, default `false`), `204 No Content` on delete, and `@Transactional` child-note deletion on topic delete.
 - JWT-protected, owner-scoped `Note` CRUD (`POST /api/topics/{topicId}/notes`, `GET /api/topics/{topicId}/notes`, `GET /api/notes/{noteId}`, `PUT /api/notes/{noteId}`, `DELETE /api/notes/{noteId}`) storing structured fields (`title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram`) and `source` (`MANUAL` / `AI`).
-- `POST /api/topics/{topicId}/notes/generate` (`201 Created`): verifies topic ownership before calling `NoteGenerator` / `GeminiNoteGenerator` (`RestClient`, `5s`/`20s` timeouts, `2` retries, Jakarta `Validator`), saves `NoteSource.AI` notes, and maps failures cleanly to `502`/`503`/`504` without saving partial data. The active local model is `gemini-flash-latest`; the owner has confirmed live generation works with the configured API key.
+- `POST /api/topics/{topicId}/notes/generate` (`201 Created`): verifies topic ownership before calling `NoteGenerator` / `GeminiNoteGenerator` (`RestClient`, `5s`/`30s` timeouts, `2` retries, Jakarta `Validator`), saves `NoteSource.AI` notes, and maps failures cleanly to `502`/`503`/`504` without saving partial data. The active local model is `gemini-flash-latest`; the owner has confirmed live generation works with the configured API key.
 - Validation and error responses for invalid input, duplicate emails, invalid credentials, missing/non-owned topics or notes, and AI failure/rate-limit/timeout exceptions.
 
 ### Frontend

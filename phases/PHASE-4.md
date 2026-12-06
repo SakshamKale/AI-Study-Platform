@@ -1,4 +1,4 @@
-# Phase 4: AI Notes Generation (In Progress — Slices 1–3 Complete)
+# Phase 4: AI Notes Generation (Slices 1–4 Implemented)
 
 ## 1. Overview
 
@@ -9,7 +9,7 @@ To keep changes small and reviewable, Phase 4 is split into 4 slices:
 1. **Slice 1 (Implemented)**: `Note` persistence (`notes` table), owner-scoped `Note` CRUD APIs, `Topic.important` flag, child-note cleanup on topic deletion, and unit/integration tests.
 2. **Slice 2 (Implemented)**: `AiProperties`, `NoteGenerator` interface, `NoteValidationConstants`, `GeneratedNotePayload` validation, `GeminiNoteGenerator` (`RestClient` with connect/read timeouts, bounded retries, prompt delimiting, JSON parsing + Jakarta `Validator`), AI exceptions (`502`/`503`/`504`), and `MockRestServiceServer` failure tests.
 3. **Slice 3 (Implemented)**: Wired `POST /api/topics/{topicId}/notes/generate` in `NoteService` and `NoteController` with ownership check before AI invocation, added `"nullable": true` + `"null"` string normalization for `diagram` in `GeminiNoteGenerator`, and added unit + `MockMvc` integration tests.
-4. **Slice 4 (Planned)**: Frontend UI in `frontend/lib/api.ts` and `frontend/components/TopicDetailClient.tsx` (generate notes button, loading/error states, structured note display, edit/delete, and topic `important` support).
+4. **Slice 4 (Implemented)**: Frontend UI in `frontend/lib/api.ts`, `frontend/app/topics/page.tsx`, `frontend/components/TopicDetailClient.tsx`, and `frontend/app/globals.css` (topic `important` display/toggle, **Generate notes with AI** button, loading/error/notice states, structured note display, raw Mermaid diagram block, and inline note edit/delete), plus `gemini-flash-latest`, `30000ms` read timeout, and safe SLF4J diagnostic logging in `GeminiNoteGenerator`.
 
 ---
 
@@ -66,9 +66,9 @@ All endpoints require `Authorization: Bearer <JWT>`:
 ### Configuration & properties
 
 - `application.properties` defines `ai.gemini.*` settings with an empty default API key (`ai.gemini.api-key=${GEMINI_API_KEY:}`) so existing Spring context tests boot without a live key:
-  - `model=gemini-2.5-flash`
+  - `model=gemini-flash-latest` (updated from `gemini-2.5-flash` after `404 Not Found` for this project; configuration-driven)
   - `base-url=https://generativelanguage.googleapis.com`
-  - `connect-timeout-ms=5000`, `read-timeout-ms=20000`
+  - `connect-timeout-ms=5000`, `read-timeout-ms=30000`
   - `max-retries=2`, `retry-delay-ms=500`, `max-output-tokens=2048`
 - `AiProperties` (`src/main/java/com/saksham/Aistudyplatform/ai/AiProperties.java`) binds `ai.gemini.*` configuration as a Spring component.
 
@@ -88,6 +88,7 @@ All endpoints require `Authorization: Bearer <JWT>`:
   - Retries up to `maxRetries` (waiting `retryDelayMs`) only on transient `429`, `5xx`, or `ResourceAccessException` network/timeout failures; fails immediately without retry on non-429 `4xx` errors (`400`, `401`, etc.).
   - Extracts `candidates[0].content.parts[0].text`, strips optional ```` ```mermaid ```` fences from `diagram` (normalizing blank or literal `"null"` strings to `null`), parses JSON via Jackson 3 `tools.jackson.databind.ObjectMapper`, and validates with Jakarta `Validator`.
   - Marks `diagram` with `"nullable": true` in `responseSchema()` so Gemini's OpenAPI schema allows explicit `null` when no diagram is needed.
+  - Logs safe SLF4J warnings on failures (attempt count, HTTP status, exception type) without logging API keys, prompts, or upstream bodies.
 
 ### Exception handling
 
@@ -110,7 +111,19 @@ All endpoints require `Authorization: Bearer <JWT>`:
 
 ---
 
-## 5. Verification Evidence (Slices 1–3)
+## 5. Slice 4 Implemented Scope (Frontend UI & Live Config Refinement)
+
+- **`frontend/lib/api.ts`**: Adds `important` on `Topic`/`TopicInput`, `Note`/`NoteInput`/`NoteSource` types, and `getNotes`, `generateNote`, `updateNote`, `deleteNote`.
+- **`frontend/app/topics/page.tsx`**: Displays the `★ Important` badge on topic cards and adds a `"Mark as important"` checkbox in the create/edit topic form.
+- **`frontend/components/TopicDetailClient.tsx` & `frontend/app/globals.css`**:
+  - Loads topic and saved notes in parallel (`Promise.all([getTopic, getNotes])`).
+  - Adds a `"★ Important"` / `"☆ Mark important"` toggle button (`updateTopic`).
+  - Adds `"Generate notes with AI"` and empty-state CTA buttons with loading (`Generating…`), success notice, and error states (redirecting to `/login` on unauthorized responses).
+  - Displays structured notes (`Summary`, `Key concepts`, `Examples`, `Practice questions`, optional raw Mermaid `diagram` in `<pre>`, and `AI generated` / `Manual note` source badge) plus inline editing (`PUT /api/notes/{noteId}`), note deletion (`DELETE /api/notes/{noteId}`), and topic deletion confirmation warning that notes will also be deleted.
+
+---
+
+## 6. Verification Evidence (Slices 1–4)
 
 Surefire reports in `target/surefire-reports/` record 50 passing tests across 9 test classes (0 failures, 0 errors, 0 skipped):
 
@@ -121,8 +134,12 @@ Surefire reports in `target/surefire-reports/` record 50 passing tests across 9 
 - `TopicServiceTest` (11 tests): owner-scoped CRUD, `important` default/update behavior, and ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup.
 - Existing tests: `AuthServiceTest` (5), `JwtAuthenticationFilterTest` (3), `AuthFlowIntegrationTest` (1), `AistudyplatformApplicationTests` (1).
 
+Frontend verification:
+- `npm run lint` and `npm run build` passed cleanly after Slice 4.
+- Live AI generation in the browser with `gemini-flash-latest` was confirmed by the project owner.
+
 ---
 
-## 6. Remaining Planned Work (Not Yet Implemented)
+## 7. Remaining Verification Before Closing Phase 4
 
-- **Slice 4**: Frontend UI for AI note generation, structured note viewing/editing/deleting, and topic `important` toggle/display, plus manual end-to-end verification with a live `GEMINI_API_KEY`.
+- Confirm the remaining Slice 4 browser scenarios (note editing, note deletion, topic importance toggling, topic deletion with notes, and AI failure handling).

@@ -147,7 +147,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 `application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
 
-It also configures `ai.gemini.*` (`gemini-flash-latest`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `20000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
+It also configures `ai.gemini.*` (`gemini-flash-latest`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
 
 Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database migration tool is configured.
 
