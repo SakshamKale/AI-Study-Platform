@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 Slices 1–4 are implemented: backend Note persistence/CRUD, `Topic.important`, Gemini reliability handling, the AI generation endpoint, and the frontend note/importance UI. Live AI generation has been confirmed with the configured `gemini-flash-latest` model. The next step is to verify the remaining browser scenarios, then finalize Phase 4 documentation and create a clean commit.
+Phase 4 Slices 1–4 and the Subject-grouped topic UI (including atomic `PUT /api/topics/subjects/rename`) are implemented and verified by automated backend tests (`55` passing) plus frontend `lint`/`build`. The next step is manual browser verification of the full Subject → Topic → AI Notes workflow before committing and moving to Phase 5.
 
 ## Architecture sequence
 

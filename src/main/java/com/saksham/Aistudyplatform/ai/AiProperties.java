@@ -15,6 +15,7 @@ public class AiProperties {
     private int maxRetries;
     private long retryDelayMs;
     private int maxOutputTokens;
+    private Integer thinkingBudget;
 
     public String getApiKey() {
         return apiKey;
@@ -78,5 +79,13 @@ public class AiProperties {
 
     public void setMaxOutputTokens(int maxOutputTokens) {
         this.maxOutputTokens = maxOutputTokens;
+    }
+
+    public Integer getThinkingBudget() {
+        return thinkingBudget;
+    }
+
+    public void setThinkingBudget(Integer thinkingBudget) {
+        this.thinkingBudget = thinkingBudget;
     }
 }

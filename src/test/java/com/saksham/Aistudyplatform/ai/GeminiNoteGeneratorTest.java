@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
@@ -17,12 +18,14 @@ import java.net.SocketTimeoutException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import com.saksham.Aistudyplatform.dto.GeneratedNotePayload;
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
@@ -51,6 +54,7 @@ class GeminiNoteGeneratorTest {
         context.server.expect(requestTo(GENERATION_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("x-goog-api-key", API_KEY))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig.thinkingBudget").value(0))
                 .andRespond(withSuccess(geminiResponse(validPayload("flowchart TD\nA --> B")), MediaType.APPLICATION_JSON));
 
         GeneratedNotePayload payload = context.generator.generate("Computer Science", "Algorithms");
@@ -160,6 +164,34 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
+    void restClientExceptionWithTimeoutCauseRetriesAndThrowsTimeoutException() {
+        AiProperties properties = new AiProperties();
+        properties.setApiKey(API_KEY);
+        properties.setBaseUrl(BASE_URL);
+        properties.setModel(MODEL);
+        properties.setConnectTimeoutMs(1000);
+        properties.setReadTimeoutMs(1000);
+        properties.setMaxRetries(1);
+        properties.setRetryDelayMs(0);
+        properties.setMaxOutputTokens(512);
+        properties.setThinkingBudget(0);
+
+        AtomicInteger attempts = new AtomicInteger();
+        RestClient.Builder builder = RestClient.builder()
+                .requestInterceptor((request, body, execution) -> {
+                    attempts.incrementAndGet();
+                    throw new RestClientException("Read failed", new SocketTimeoutException("read timed out"));
+                });
+
+        GeminiNoteGenerator generator = new GeminiNoteGenerator(
+                properties, builder, objectMapper, validator);
+
+        assertThrows(AiTimeoutException.class,
+                () -> generator.generate("Java", "Collections"));
+        assertEquals(2, attempts.get());
+    }
+
+    @Test
     void malformedJsonAndMissingCandidatesThrowGenerationException() throws Exception {
         TestContext malformed = testContext(0, API_KEY);
         malformed.server.expect(requestTo(GENERATION_URL))
@@ -211,6 +243,7 @@ class GeminiNoteGeneratorTest {
         properties.setMaxRetries(maxRetries);
         properties.setRetryDelayMs(0);
         properties.setMaxOutputTokens(512);
+        properties.setThinkingBudget(0);
 
         RestClient.Builder builder = RestClient.builder();
         GeminiNoteGenerator generator = new GeminiNoteGenerator(

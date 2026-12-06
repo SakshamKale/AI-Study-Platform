@@ -230,13 +230,13 @@ export function TopicDetailClient({ id }: { id: string }) {
     try {
       setError("");
       await deleteTopic(token, topic.id);
-      router.replace("/topics");
+      router.replace(`/subjects?name=${encodeURIComponent(topic.subject)}`);
     } catch (caught) {
       handleFailure(caught, "Unable to delete this topic.");
     }
   }
 
-  return <div className="app-shell"><DashboardHeader /><main className="page"><Link className="back-link" href="/topics">← Back to My Topics</Link>{error && <div className="alert" role="alert" style={{ marginTop: 24 }}>{error}</div>}{notice && <div className="alert success" role="status" style={{ marginTop: 24 }}>{notice}</div>}{loading || !topic ? <p className="loading">Loading topic…</p> : <>
+  return <div className="app-shell"><DashboardHeader /><main className="page"><Link className="back-link" href={topic ? `/subjects?name=${encodeURIComponent(topic.subject)}` : "/topics"}>{topic ? `← Back to ${topic.subject}` : "← Back to Subjects"}</Link>{error && <div className="alert" role="alert" style={{ marginTop: 24 }}>{error}</div>}{notice && <div className="alert success" role="status" style={{ marginTop: 24 }}>{notice}</div>}{loading || !topic ? <p className="loading">Loading topic…</p> : <>
     <article className="detail-card topic-detail-card">
       <div className="detail-heading">
         <div><p className="eyebrow">{topic.subject}</p><h1>{topic.topic}</h1><p className="detail-description">Your private study workspace for this topic.</p></div>

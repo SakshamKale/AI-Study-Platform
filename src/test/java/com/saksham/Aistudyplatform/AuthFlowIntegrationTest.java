@@ -95,6 +95,40 @@ class AuthFlowIntegrationTest {
                         .header("Authorization", "Bearer " + userAToken))
                 .andExpect(status().isNotFound());
 
+        long javaFirst = createTopic(userAToken, "Java", "OOP");
+        long javaSecond = createTopic(userAToken, "Java", "Collections");
+        createTopic(userAToken, "Spring", "Security");
+
+        mockMvc.perform(put("/api/topics/subjects/rename")
+                        .header("Authorization", "Bearer " + userAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentSubject\":\"Java\",\"newSubject\":\"Spring\"}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/api/topics/subjects/rename")
+                        .header("Authorization", "Bearer " + userBToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentSubject\":\"Java\",\"newSubject\":\"Hacked\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/topics/subjects/rename")
+                        .header("Authorization", "Bearer " + userAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentSubject\":\"Java\",\"newSubject\":\"Core Java\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/topics/{id}", javaFirst)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertEquals("Core Java",
+                        objectMapper.readTree(result.getResponse().getContentAsString()).path("subject").asText()));
+
+        mockMvc.perform(get("/api/topics/{id}", javaSecond)
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertEquals("Core Java",
+                        objectMapper.readTree(result.getResponse().getContentAsString()).path("subject").asText()));
+
         TestTransaction.flagForRollback();
     }
 
@@ -122,10 +156,14 @@ class AuthFlowIntegrationTest {
     }
 
     private long createTopic(String token) throws Exception {
+        return createTopic(token, "Java", "OOP");
+    }
+
+    private long createTopic(String token, String subject, String topic) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/topics")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"subject\":\"Java\",\"topic\":\"OOP\"}"))
+                        .content("{\"subject\":\"" + subject + "\",\"topic\":\"" + topic + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
 

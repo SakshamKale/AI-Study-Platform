@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.saksham.Aistudyplatform.dto.RenameSubjectRequest;
 import com.saksham.Aistudyplatform.dto.TopicRequest;
 import com.saksham.Aistudyplatform.dto.TopicResponse;
 import com.saksham.Aistudyplatform.service.TopicService;
@@ -49,6 +50,11 @@ public class TopicController {
             @PathVariable Long id,
             @Valid @RequestBody TopicRequest request) {
         return topicService.updateTopic(id, request);
+    }
+
+    @PutMapping("/subjects/rename")
+    public List<TopicResponse> renameSubject(@Valid @RequestBody RenameSubjectRequest request) {
+        return topicService.renameSubject(request);
     }
 
     @DeleteMapping("/{id}")

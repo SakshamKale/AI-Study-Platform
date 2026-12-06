@@ -51,6 +51,20 @@ public ResponseEntity<String> handleValidationErrors(
                 .body(ex.getMessage());
     }
 
+    @ExceptionHandler(SubjectNotFoundException.class)
+    public ResponseEntity<String> handleSubjectNotFound(SubjectNotFoundException ex) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(ex.getMessage());
+    }
+
+    @ExceptionHandler(SubjectAlreadyExistsException.class)
+    public ResponseEntity<String> handleSubjectAlreadyExists(SubjectAlreadyExistsException ex) {
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ex.getMessage());
+    }
+
     @ExceptionHandler(NoteNotFoundException.class)
     public ResponseEntity<String> handleNoteNotFound(NoteNotFoundException ex) {
 

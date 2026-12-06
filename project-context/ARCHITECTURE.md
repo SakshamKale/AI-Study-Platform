@@ -37,9 +37,9 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository` |
 | `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource` |
 | `ai` | AI provider configuration, interface, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `NoteGenerator`, `GeminiNoteGenerator` |
-| `dto` | API request, response, and AI payload validation shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants` |
+| `dto` | API request, response, and AI payload validation shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `RenameSubjectRequest`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants` |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
-| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `NoteNotFoundException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
+| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
 
 ## Frontend architecture
 
@@ -47,9 +47,12 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 |---|---|
 | `frontend/app/login/page.tsx` | Login form and JWT session creation |
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
-| `frontend/app/topics/page.tsx` | User topic list, important badge/toggle, and create/update/delete interactions |
+| `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
+| `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
+| `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), inline topic edit, and topic actions menu |
+| `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
 | `frontend/app/topics/[id]/page.tsx` | Server route wrapper for an individual topic |
-| `frontend/components/TopicDetailClient.tsx` | Client-side topic, importance, AI generation, note display/edit/delete, and topic deletion interactions |
+| `frontend/components/TopicDetailClient.tsx` | Client-side topic, importance, AI generation, note display/edit/delete, subject back-link, and topic deletion interactions |
 | `frontend/lib/api.ts` | Typed browser requests for authentication, topics, and notes |
 | `frontend/lib/session.ts` | `sessionStorage` token and name helpers |
 | `frontend/next.config.ts` | Local API rewrite rule |
@@ -75,6 +78,7 @@ All topic and note endpoints require `Authorization: Bearer <JWT>`.
 | GET | `/api/topics` | None | List of current user's topics |
 | GET | `/api/topics/{id}` | None | Current user's topic |
 | PUT | `/api/topics/{id}` | `subject`, `topic`, optional `important` | Updated topic |
+| PUT | `/api/topics/subjects/rename` | `currentSubject`, `newSubject` | List of all updated owned topics (`404` if missing, `409` if target exists) |
 | DELETE | `/api/topics/{id}` | None | 204 No Content |
 
 Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content, has no response body, and deletes owned child notes in the same `@Transactional` operation.
@@ -147,7 +151,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 `application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
 
-It also configures `ai.gemini.*` (`gemini-flash-latest`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `2` max retries, `500ms` retry delay, `2048` max output tokens) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
+It also configures `ai.gemini.*` (`gemini-flash-latest`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `12000ms` read timeout, `1` max retry, `500ms` retry delay, `2048` max output tokens, `thinkingBudget=0`) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
 
 Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database migration tool is configured.
 

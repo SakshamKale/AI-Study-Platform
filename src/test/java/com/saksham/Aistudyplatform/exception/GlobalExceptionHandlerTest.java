@@ -54,4 +54,22 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.GATEWAY_TIMEOUT, response.getStatusCode());
         assertEquals("AI service timed out, please try again", response.getBody());
     }
+
+    @Test
+    void subjectNotFoundMapsToNotFoundResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleSubjectNotFound(new SubjectNotFoundException("Java"));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals("Subject not found: Java", response.getBody());
+    }
+
+    @Test
+    void subjectAlreadyExistsMapsToConflictResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleSubjectAlreadyExists(new SubjectAlreadyExistsException("Spring"));
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("A subject named \"Spring\" already exists", response.getBody());
+    }
 }

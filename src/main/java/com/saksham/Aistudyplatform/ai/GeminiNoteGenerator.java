@@ -2,6 +2,7 @@ package com.saksham.Aistudyplatform.ai;
 
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,18 +72,6 @@ public class GeminiNoteGenerator implements NoteGenerator {
                         .body(String.class);
 
                 return parseAndValidate(responseBody);
-            } catch (ResourceAccessException exception) {
-                LOGGER.warn("Gemini request access failure (attempt {}/{}): {}",
-                        attempt, maxAttempts, exceptionType(exception));
-                if (attempt < maxAttempts) {
-                    waitBeforeRetry();
-                    continue;
-                }
-
-                if (hasTimeoutCause(exception)) {
-                    throw new AiTimeoutException("AI service timed out");
-                }
-                throw new AiGenerationException("AI service could not be reached", exception);
             } catch (RestClientResponseException exception) {
                 int status = exception.getStatusCode().value();
                 LOGGER.warn("Gemini response failure (attempt {}/{}; status={}): {}",
@@ -97,8 +86,21 @@ public class GeminiNoteGenerator implements NoteGenerator {
                 }
                 throw new AiGenerationException("AI service returned an unsuccessful response", exception);
             } catch (RestClientException exception) {
+                boolean isTimeout = hasTimeoutCause(exception);
+                boolean retryable = isTimeout || exception instanceof ResourceAccessException;
                 LOGGER.warn("Gemini client failure (attempt {}/{}): {}",
                         attempt, maxAttempts, exceptionType(exception));
+                if (retryable && attempt < maxAttempts) {
+                    waitBeforeRetry();
+                    continue;
+                }
+
+                if (isTimeout) {
+                    throw new AiTimeoutException("AI service timed out");
+                }
+                if (exception instanceof ResourceAccessException) {
+                    throw new AiGenerationException("AI service could not be reached", exception);
+                }
                 throw new AiGenerationException("AI service request failed", exception);
             } catch (AiGenerationException exception) {
                 LOGGER.warn("Gemini response validation failure: {}", exception.getMessage());
@@ -128,12 +130,17 @@ public class GeminiNoteGenerator implements NoteGenerator {
         Map<String, Object> content = Map.of(
                 "role", "user",
                 "parts", List.of(Map.of("text", buildPrompt(subject, topic))));
+        Map<String, Object> generationConfig = new LinkedHashMap<>();
+        generationConfig.put("maxOutputTokens", aiProperties.getMaxOutputTokens());
+        generationConfig.put("responseMimeType", "application/json");
+        generationConfig.put("responseSchema", responseSchema());
+        if (aiProperties.getThinkingBudget() != null) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", aiProperties.getThinkingBudget()));
+        }
+
         Map<String, Object> request = Map.of(
                 "contents", List.of(content),
-                "generationConfig", Map.of(
-                        "maxOutputTokens", aiProperties.getMaxOutputTokens(),
-                        "responseMimeType", "application/json",
-                        "responseSchema", responseSchema()));
+                "generationConfig", generationConfig);
 
         try {
             return objectMapper.writeValueAsString(request);

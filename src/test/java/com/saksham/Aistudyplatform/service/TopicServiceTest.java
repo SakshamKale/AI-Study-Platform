@@ -23,9 +23,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.saksham.Aistudyplatform.dto.RenameSubjectRequest;
 import com.saksham.Aistudyplatform.dto.TopicRequest;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.Topic;
+import com.saksham.Aistudyplatform.exception.SubjectAlreadyExistsException;
+import com.saksham.Aistudyplatform.exception.SubjectNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
@@ -220,6 +223,58 @@ class TopicServiceTest {
         verify(topicRepository).findByIdAndUserEmail(1L, USER_EMAIL);
         verify(noteRepository, never()).deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
         verify(topicRepository, never()).delete(any(Topic.class));
+    }
+
+    @Test
+    void renameSubjectUpdatesAllOwnedTopicsAtomically() {
+        Topic first = topic("Java", "OOP");
+        Topic second = topic("Java", "Collections");
+        when(topicRepository.findByUserEmailAndSubject(USER_EMAIL, "Java"))
+                .thenReturn(List.of(first, second));
+        when(topicRepository.existsByUserEmailAndSubject(USER_EMAIL, "Core Java"))
+                .thenReturn(false);
+        when(topicRepository.saveAll(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = topicService.renameSubject(renameRequest("Java", "Core Java"));
+
+        assertEquals(2, result.size());
+        assertEquals("Core Java", first.getSubject());
+        assertEquals("Core Java", second.getSubject());
+        verify(topicRepository).saveAll(List.of(first, second));
+    }
+
+    @Test
+    void renameSubjectThrowsWhenCurrentSubjectIsMissing() {
+        when(topicRepository.findByUserEmailAndSubject(USER_EMAIL, "Missing"))
+                .thenReturn(List.of());
+
+        assertThrows(SubjectNotFoundException.class,
+                () -> topicService.renameSubject(renameRequest("Missing", "New")));
+
+        verify(topicRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void renameSubjectRejectsWhenTargetSubjectAlreadyExists() {
+        Topic existing = topic("Java", "OOP");
+        when(topicRepository.findByUserEmailAndSubject(USER_EMAIL, "Java"))
+                .thenReturn(List.of(existing));
+        when(topicRepository.existsByUserEmailAndSubject(USER_EMAIL, "Spring"))
+                .thenReturn(true);
+
+        assertThrows(SubjectAlreadyExistsException.class,
+                () -> topicService.renameSubject(renameRequest("Java", "Spring")));
+
+        assertEquals("Java", existing.getSubject());
+        verify(topicRepository, never()).saveAll(any());
+    }
+
+    private RenameSubjectRequest renameRequest(String currentSubject, String newSubject) {
+        RenameSubjectRequest request = new RenameSubjectRequest();
+        request.setCurrentSubject(currentSubject);
+        request.setNewSubject(newSubject);
+        return request;
     }
 
     private Topic topic(String subject, String name) {

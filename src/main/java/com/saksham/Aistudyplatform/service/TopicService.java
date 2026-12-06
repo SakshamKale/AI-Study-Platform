@@ -6,10 +6,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.saksham.Aistudyplatform.dto.RenameSubjectRequest;
 import com.saksham.Aistudyplatform.dto.TopicRequest;
 import com.saksham.Aistudyplatform.dto.TopicResponse;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.Topic;
+import com.saksham.Aistudyplatform.exception.SubjectAlreadyExistsException;
+import com.saksham.Aistudyplatform.exception.SubjectNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
@@ -88,6 +91,37 @@ public class TopicService {
     Topic updatedTopic = topicRepository.save(topic);
 
     return convertToResponse(updatedTopic);
+}
+
+   @Transactional
+   public List<TopicResponse> renameSubject(RenameSubjectRequest request) {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    String email = authentication.getName();
+
+    String currentSubject = request.getCurrentSubject();
+    String newSubject = request.getNewSubject().trim();
+
+    List<Topic> topics = topicRepository.findByUserEmailAndSubject(email, currentSubject);
+    if (topics.isEmpty()) {
+        throw new SubjectNotFoundException(currentSubject);
+    }
+
+    if (currentSubject.equals(newSubject)) {
+        return topics.stream().map(this::convertToResponse).toList();
+    }
+
+    if (topicRepository.existsByUserEmailAndSubject(email, newSubject)) {
+        throw new SubjectAlreadyExistsException(newSubject);
+    }
+
+    for (Topic topic : topics) {
+        topic.setSubject(newSubject);
+    }
+
+    return topicRepository.saveAll(topics)
+            .stream()
+            .map(this::convertToResponse)
+            .toList();
 }
 
    @Transactional

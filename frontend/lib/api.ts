@@ -2,6 +2,7 @@ export type AuthResponse = { token: string; email: string; name: string };
 export type UserResponse = { id: number; name: string; email: string };
 export type Topic = { id: number; subject: string; topic: string; important: boolean };
 export type TopicInput = { subject: string; topic: string; important?: boolean };
+export type RenameSubjectInput = { currentSubject: string; newSubject: string };
 export type NoteSource = "MANUAL" | "AI";
 export type Note = {
   id: number;
@@ -43,6 +44,7 @@ export const getTopics = (token: string) => request<Topic[]>("/topics", { header
 export const getTopic = (token: string, id: string) => request<Topic>(`/topics/${id}`, { headers: authHeaders(token) });
 export const createTopic = (token: string, input: TopicInput) => request<Topic>("/topics", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
 export const updateTopic = (token: string, id: number, input: TopicInput) => request<Topic>(`/topics/${id}`, { method: "PUT", headers: authHeaders(token), body: JSON.stringify(input) });
+export const renameSubject = (token: string, input: RenameSubjectInput) => request<Topic[]>("/topics/subjects/rename", { method: "PUT", headers: authHeaders(token), body: JSON.stringify(input) });
 export const deleteTopic = (token: string, id: number) => request<void>(`/topics/${id}`, { method: "DELETE", headers: authHeaders(token) });
 export const getNotes = (token: string, topicId: string) => request<Note[]>(`/topics/${topicId}/notes`, { headers: authHeaders(token) });
 export const generateNote = (token: string, topicId: number) => request<Note>(`/topics/${topicId}/notes/generate`, { method: "POST", headers: authHeaders(token) });
