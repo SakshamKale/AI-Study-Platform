@@ -149,12 +149,8 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
-    void timeoutRetriesAndThenThrowsTimeoutException() {
+    void timeoutFailsImmediatelyWithoutRetryAndThrowsTimeoutException() {
         TestContext context = testContext(2, API_KEY);
-        context.server.expect(requestTo(GENERATION_URL))
-                .andRespond(withException(new SocketTimeoutException("read timed out")));
-        context.server.expect(requestTo(GENERATION_URL))
-                .andRespond(withException(new SocketTimeoutException("read timed out")));
         context.server.expect(requestTo(GENERATION_URL))
                 .andRespond(withException(new SocketTimeoutException("read timed out")));
 
@@ -164,7 +160,7 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
-    void restClientExceptionWithTimeoutCauseRetriesAndThrowsTimeoutException() {
+    void restClientExceptionWithTimeoutCauseFailsWithoutRetryAndThrowsTimeoutException() {
         AiProperties properties = new AiProperties();
         properties.setApiKey(API_KEY);
         properties.setBaseUrl(BASE_URL);
@@ -188,7 +184,34 @@ class GeminiNoteGeneratorTest {
 
         assertThrows(AiTimeoutException.class,
                 () -> generator.generate("Java", "Collections"));
-        assertEquals(2, attempts.get());
+        assertEquals(1, attempts.get());
+    }
+
+    @Test
+    void thinkingLevelIsSentInsteadOfThinkingBudgetWhenConfigured() throws Exception {
+        AiProperties properties = new AiProperties();
+        properties.setApiKey(API_KEY);
+        properties.setBaseUrl(BASE_URL);
+        properties.setModel(MODEL);
+        properties.setConnectTimeoutMs(1000);
+        properties.setReadTimeoutMs(1000);
+        properties.setMaxRetries(0);
+        properties.setRetryDelayMs(0);
+        properties.setMaxOutputTokens(512);
+        properties.setThinkingBudget(0);
+        properties.setThinkingLevel("minimal");
+
+        RestClient.Builder builder = RestClient.builder();
+        GeminiNoteGenerator generator = new GeminiNoteGenerator(
+                properties, builder, objectMapper, validator);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(GENERATION_URL))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig.thinkingLevel").value("minimal"))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig.thinkingBudget").doesNotExist())
+                .andRespond(withSuccess(geminiResponse(validPayload(null)), MediaType.APPLICATION_JSON));
+
+        generator.generate("Java", "Collections");
+        server.verify();
     }
 
     @Test

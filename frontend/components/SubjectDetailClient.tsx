@@ -6,10 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ActionMenu } from "@/components/ActionMenu";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import {
+  createSyllabus,
   createTopic,
   deleteTopic,
   getTopics,
   renameSubject,
+  suggestSyllabusTopics,
+  SyllabusTopicSuggestion,
   Topic,
   updateTopic,
 } from "@/lib/api";
@@ -19,6 +22,8 @@ function isUnauthorized(message: string): boolean {
   const normalized = message.toLowerCase();
   return normalized.includes("unauthorized") || normalized.includes("401");
 }
+
+type ReviewSuggestion = SyllabusTopicSuggestion & { selected: boolean };
 
 export function SubjectDetailClient() {
   const router = useRouter();
@@ -34,6 +39,13 @@ export function SubjectDetailClient() {
   const [important, setImportant] = useState(false);
   const [adding, setAdding] = useState(false);
 
+  const [syllabusFile, setSyllabusFile] = useState<File | null>(null);
+  const [syllabusUploading, setSyllabusUploading] = useState(false);
+  const [syllabusError, setSyllabusError] = useState("");
+  const [syllabusNotice, setSyllabusNotice] = useState("");
+  const [reviewSuggestions, setReviewSuggestions] = useState<ReviewSuggestion[]>([]);
+  const [savingSuggestions, setSavingSuggestions] = useState(false);
+
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
@@ -43,11 +55,15 @@ export function SubjectDetailClient() {
   const [editImportant, setEditImportant] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
 
-  const handleFailure = useCallback((caught: unknown, fallback: string) => {
+  const handleFailure = useCallback((caught: unknown, fallback: string, onMessage?: (message: string) => void) => {
     const message = caught instanceof Error ? caught.message : fallback;
     if (isUnauthorized(message)) {
       clearSession();
       router.replace("/login");
+      return;
+    }
+    if (onMessage) {
+      onMessage(message);
       return;
     }
     setError(message);
@@ -120,6 +136,112 @@ export function SubjectDetailClient() {
       handleFailure(caught, "Unable to add this topic.");
     } finally {
       setAdding(false);
+    }
+  }
+
+  async function uploadSyllabus(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!syllabusFile) {
+      setSyllabusError("Choose a PDF syllabus first.");
+      return;
+    }
+    if (syllabusFile.size > 10 * 1024 * 1024) {
+      setSyllabusError("The syllabus PDF must be 10 MB or smaller.");
+      return;
+    }
+
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    try {
+      setError("");
+      setNotice("");
+      setSyllabusError("");
+      setSyllabusNotice("");
+      setReviewSuggestions([]);
+      setSyllabusUploading(true);
+      const document = await createSyllabus(token, syllabusFile);
+      const result = await suggestSyllabusTopics(token, document.id, subjectName);
+      setReviewSuggestions(
+        result.suggestions.map((suggestion) => ({ ...suggestion, selected: true }))
+      );
+      setSyllabusNotice(`Gemini found ${result.suggestions.length} suggestions. Review them before saving.`);
+      setSyllabusFile(null);
+    } catch (caught) {
+      handleFailure(caught, "Unable to analyze this syllabus.", setSyllabusError);
+    } finally {
+      setSyllabusUploading(false);
+    }
+  }
+
+  function updateSuggestion(index: number, topic: string) {
+    setReviewSuggestions((current) =>
+      current.map((suggestion, currentIndex) =>
+        currentIndex === index ? { ...suggestion, topic } : suggestion
+      )
+    );
+  }
+
+  function toggleSuggestion(index: number) {
+    setReviewSuggestions((current) =>
+      current.map((suggestion, currentIndex) =>
+        currentIndex === index
+          ? { ...suggestion, selected: !suggestion.selected }
+          : suggestion
+      )
+    );
+  }
+
+  async function saveApprovedSuggestions() {
+    const approved = reviewSuggestions
+      .filter((suggestion) => suggestion.selected)
+      .map((suggestion) => ({ ...suggestion, topic: suggestion.topic.trim() }))
+      .filter((suggestion) => suggestion.topic.length > 0);
+    if (approved.length === 0) {
+      setSyllabusError("Select at least one topic with a name.");
+      return;
+    }
+
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    const knownTopics = new Set(subjectTopics.map((item) => item.topic.trim().toLowerCase()));
+    const createdTopics: Topic[] = [];
+
+    try {
+      setError("");
+      setNotice("");
+      setSyllabusError("");
+      setSyllabusNotice("");
+      setSavingSuggestions(true);
+      for (const suggestion of approved) {
+        const key = suggestion.topic.toLowerCase();
+        if (knownTopics.has(key)) continue;
+        const created = await createTopic(token, {
+          subject: subjectName,
+          topic: suggestion.topic,
+        });
+        knownTopics.add(key);
+        createdTopics.push(created);
+        setAllTopics((current) => [created, ...current]);
+      }
+
+      setReviewSuggestions([]);
+      setSyllabusNotice(
+        createdTopics.length === 1
+          ? "1 topic was added to this subject."
+          : `${createdTopics.length} topics were added to this subject.`
+      );
+    } catch (caught) {
+      handleFailure(caught, "Some approved topics could not be saved.", setSyllabusError);
+    } finally {
+      setSavingSuggestions(false);
     }
   }
 
@@ -447,6 +569,80 @@ export function SubjectDetailClient() {
                 </button>
               </div>
             </form>
+
+            <div className="syllabus-panel">
+              <h2>Import a syllabus</h2>
+              <p>
+                Upload a PDF for <strong>{subjectName}</strong>. Gemini will suggest topics, but
+                nothing is saved until you review and approve them.
+              </p>
+              {syllabusError && <div className="alert" role="alert">{syllabusError}</div>}
+              {syllabusNotice && <div className="alert success" role="status">{syllabusNotice}</div>}
+              <form className="form" onSubmit={(event) => void uploadSyllabus(event)}>
+                <div className="field">
+                  <label htmlFor="syllabus-file">Syllabus PDF</label>
+                  <input
+                    id="syllabus-file"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(event) => setSyllabusFile(event.target.files?.[0] ?? null)}
+                  />
+                  <span className="input-help">Maximum size: 10 MB.</span>
+                </div>
+                <div className="form-actions">
+                  <button className="button button-secondary" type="submit" disabled={syllabusUploading}>
+                    {syllabusUploading ? "Analyzing…" : "Upload and suggest topics"}
+                  </button>
+                </div>
+              </form>
+
+              {reviewSuggestions.length > 0 && (
+                <div className="suggestion-review">
+                  <h3>Review suggestions</h3>
+                  <p className="input-help">Edit names or unselect topics you do not want to save.</p>
+                  <div className="suggestion-list">
+                    {reviewSuggestions.map((suggestion, index) => (
+                      <div className="suggestion-item" key={`${suggestion.topic}-${index}`}>
+                        <input
+                          type="checkbox"
+                          checked={suggestion.selected}
+                          onChange={() => toggleSuggestion(index)}
+                          aria-label={`Select ${suggestion.topic}`}
+                        />
+                        <div className="suggestion-content">
+                          <input
+                            value={suggestion.topic}
+                            onChange={(event) => updateSuggestion(index, event.target.value)}
+                            aria-label={`Edit ${suggestion.topic}`}
+                          />
+                          <span className="input-help">
+                            Pages: {suggestion.pageNumbers.join(", ")}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="form-actions">
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      onClick={() => void saveApprovedSuggestions()}
+                      disabled={savingSuggestions}
+                    >
+                      {savingSuggestions ? "Saving…" : "Save approved topics"}
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => setReviewSuggestions([])}
+                      disabled={savingSuggestions}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       </main>

@@ -1,15 +1,15 @@
-# Phase 4: AI Notes Generation (Slices 1–4 Implemented)
+# Phase 4: AI Notes Generation (Slices 1–4 + Subject-Grouped UI Implemented)
 
 ## 1. Overview
 
-Phase 4 adds structured study notes per topic and AI-assisted note generation using the **Gemini API** through Spring `RestClient` behind a `NoteGenerator` interface.
+Phase 4 adds structured study notes per topic, AI-assisted note generation using the **Gemini API** through Spring `RestClient` behind a `NoteGenerator` interface, and a Subject-grouped frontend workflow.
 
-To keep changes small and reviewable, Phase 4 is split into 4 slices:
+To keep changes small and reviewable, Phase 4 was built across 4 slices plus the Subject-grouped UI update:
 
 1. **Slice 1 (Implemented)**: `Note` persistence (`notes` table), owner-scoped `Note` CRUD APIs, `Topic.important` flag, child-note cleanup on topic deletion, and unit/integration tests.
 2. **Slice 2 (Implemented)**: `AiProperties`, `NoteGenerator` interface, `NoteValidationConstants`, `GeneratedNotePayload` validation, `GeminiNoteGenerator` (`RestClient` with connect/read timeouts, bounded retries, prompt delimiting, JSON parsing + Jakarta `Validator`), AI exceptions (`502`/`503`/`504`), and `MockRestServiceServer` failure tests.
 3. **Slice 3 (Implemented)**: Wired `POST /api/topics/{topicId}/notes/generate` in `NoteService` and `NoteController` with ownership check before AI invocation, added `"nullable": true` + `"null"` string normalization for `diagram` in `GeminiNoteGenerator`, and added unit + `MockMvc` integration tests.
-4. **Slice 4 (Implemented)**: Frontend UI in `frontend/lib/api.ts`, `frontend/app/topics/page.tsx`, `frontend/components/TopicDetailClient.tsx`, and `frontend/app/globals.css` (topic `important` display/toggle, **Generate notes with AI** button, loading/error/notice states, structured note display, raw Mermaid diagram block, and inline note edit/delete), plus `gemini-flash-latest`, `30000ms` read timeout, and safe SLF4J diagnostic logging in `GeminiNoteGenerator`.
+4. **Slice 4 & Subject-Grouped UI (Implemented)**: Frontend UI in `frontend/lib/api.ts`, `frontend/app/topics/page.tsx`, `frontend/app/subjects/page.tsx`, `frontend/components/SubjectDetailClient.tsx`, `frontend/components/ActionMenu.tsx`, `frontend/components/TopicDetailClient.tsx`, and `frontend/app/globals.css`, plus atomic backend `PUT /api/topics/subjects/rename`, `gemini-3.5-flash-lite`, `thinkingLevel=minimal`, `22000ms` read timeout, `1` retry (non-timeout transient failures only), and `RestClientException` timeout handling.
 
 ---
 
@@ -66,10 +66,10 @@ All endpoints require `Authorization: Bearer <JWT>`:
 ### Configuration & properties
 
 - `application.properties` defines `ai.gemini.*` settings with an empty default API key (`ai.gemini.api-key=${GEMINI_API_KEY:}`) so existing Spring context tests boot without a live key:
-  - `model=gemini-flash-latest` (updated from `gemini-2.5-flash` after `404 Not Found` for this project; configuration-driven)
+  - `model=gemini-3.5-flash-lite` (selected after `gemini-flash-latest` timed out under the tested structured request; configuration-driven)
   - `base-url=https://generativelanguage.googleapis.com`
-  - `connect-timeout-ms=5000`, `read-timeout-ms=30000`
-  - `max-retries=2`, `retry-delay-ms=500`, `max-output-tokens=2048`
+  - `connect-timeout-ms=5000`, `read-timeout-ms=22000`
+  - `max-retries=1`, `retry-delay-ms=500`, `max-output-tokens=2048`, `thinking-level=minimal`
 - `AiProperties` (`src/main/java/com/saksham/Aistudyplatform/ai/AiProperties.java`) binds `ai.gemini.*` configuration as a Spring component.
 
 ### Shared validation & structured AI payload
@@ -84,8 +84,8 @@ All endpoints require `Authorization: Bearer <JWT>`:
   - Configures `SimpleClientHttpRequestFactory` connect/read timeouts on the injected `RestClient.Builder` and calls `restClientBuilder.build()` per request so `MockRestServiceServer` can bind in unit tests.
   - Rejects blank `ai.gemini.api-key` immediately with `AiGenerationException` before any HTTP call.
   - Sends `POST {baseUrl}/v1beta/models/{model}:generateContent` with the `x-goog-api-key` header (not in the URL).
-  - Escapes `<` / `>` and wraps `subject` and `topic` inside `<subject>` / `<topic>` delimiters as untrusted data, requesting structured JSON (`responseMimeType: "application/json"` + `responseSchema`, `maxOutputTokens`).
-  - Retries up to `maxRetries` (waiting `retryDelayMs`) only on transient `429`, `5xx`, or `ResourceAccessException` network/timeout failures; fails immediately without retry on non-429 `4xx` errors (`400`, `401`, etc.).
+  - Escapes `<` / `>` and wraps `subject` and `topic` inside `<subject>` / `<topic>` delimiters as untrusted data, requesting structured JSON (`responseMimeType: "application/json"` + `responseSchema`, `maxOutputTokens`, and `thinkingConfig.thinkingLevel` when configured).
+  - Retries up to `maxRetries` (waiting `retryDelayMs`) only on transient `429`, `5xx`, or non-timeout `ResourceAccessException` failures; timeouts fail immediately with `AiTimeoutException` (`504`) without retrying so total latency stays under the Next.js proxy timeout, and non-429 `4xx` errors (`400`, `401`, etc.) fail immediately with `AiGenerationException`.
   - Extracts `candidates[0].content.parts[0].text`, strips optional ```` ```mermaid ```` fences from `diagram` (normalizing blank or literal `"null"` strings to `null`), parses JSON via Jackson 3 `tools.jackson.databind.ObjectMapper`, and validates with Jakarta `Validator`.
   - Marks `diagram` with `"nullable": true` in `responseSchema()` so Gemini's OpenAPI schema allows explicit `null` when no diagram is needed.
   - Logs safe SLF4J warnings on failures (attempt count, HTTP status, exception type) without logging API keys, prompts, or upstream bodies.
@@ -111,13 +111,19 @@ All endpoints require `Authorization: Bearer <JWT>`:
 
 ---
 
-## 5. Slice 4 Implemented Scope (Frontend UI & Live Config Refinement)
+## 5. Slice 4 & Subject-Grouped UI Implemented Scope
 
-- **`frontend/lib/api.ts`**: Adds `important` on `Topic`/`TopicInput`, `Note`/`NoteInput`/`NoteSource` types, and `getNotes`, `generateNote`, `updateNote`, `deleteNote`.
-- **`frontend/app/topics/page.tsx`**: Displays the `★ Important` badge on topic cards and adds a `"Mark as important"` checkbox in the create/edit topic form.
+- **Backend atomic subject rename (no schema change)**:
+  - `PUT /api/topics/subjects/rename` (`RenameSubjectRequest`: `currentSubject`, `newSubject`) updates all owned topics matching exact `currentSubject` inside `@Transactional TopicService.renameSubject`.
+  - Returns `404` (`SubjectNotFoundException`) when no owned topics match `currentSubject` and `409` (`SubjectAlreadyExistsException`) if `newSubject` already exists for that user.
+- **`frontend/lib/api.ts`**: Adds `important` on `Topic`/`TopicInput`, `RenameSubjectInput`, `renameSubject`, `Note`/`NoteInput`/`NoteSource` types, and `getNotes`, `generateNote`, `updateNote`, `deleteNote`.
+- **`frontend/app/topics/page.tsx`**: Groups `GET /api/topics` by exact `subject` string (preserving `"Java"` vs `"java"`), displays topic and important counts, and starts temporary draft subjects at `/subjects?name=...` without creating a `Subject` database table.
+- **`frontend/app/subjects/page.tsx`, `SubjectDetailClient.tsx`, & `ActionMenu.tsx`**:
+  - Displays topics for the selected subject, adds new topics asking only for topic name + `important` (automatically sending `subject`), and supports accessible three-dot `⋯` menus (mouse, touch, arrow keys, `Escape`, click-outside).
+  - Subject header menu supports `Rename subject` (no `Delete subject` yet); topic row menu supports inline `Edit topic` and `Delete topic`.
 - **`frontend/components/TopicDetailClient.tsx` & `frontend/app/globals.css`**:
   - Loads topic and saved notes in parallel (`Promise.all([getTopic, getNotes])`).
-  - Adds a `"★ Important"` / `"☆ Mark important"` toggle button (`updateTopic`).
+  - Adds a `"★ Important"` / `"☆ Mark important"` toggle button (`updateTopic`) and links back to `/subjects?name=<subject>`.
   - Adds `"Generate notes with AI"` and empty-state CTA buttons with loading (`Generating…`), success notice, and error states (redirecting to `/login` on unauthorized responses).
   - Displays structured notes (`Summary`, `Key concepts`, `Examples`, `Practice questions`, optional raw Mermaid `diagram` in `<pre>`, and `AI generated` / `Manual note` source badge) plus inline editing (`PUT /api/notes/{noteId}`), note deletion (`DELETE /api/notes/{noteId}`), and topic deletion confirmation warning that notes will also be deleted.
 
@@ -125,21 +131,26 @@ All endpoints require `Authorization: Bearer <JWT>`:
 
 ## 6. Verification Evidence (Slices 1–4)
 
-Surefire reports in `target/surefire-reports/` record 50 passing tests across 9 test classes (0 failures, 0 errors, 0 skipped):
+Surefire reports in `target/surefire-reports/` from the previous test run recorded **56 passing tests across 9 test classes** (0 failures, 0 errors, 0 skipped). The latest `.\mvnw.cmd test` attempt under JDK 23 was blocked before test execution because Maven could not open the existing local-repository lock for the Spring Boot parent POM; no new pass/fail count is claimed for this edit:
 
-- `GeminiNoteGeneratorTest` (12 tests, `MockRestServiceServer`): valid payload with diagram, `null`/blank/`"null"` diagram normalization, `503` retry recovery, exhausted `503`, exhausted `429`, immediate failure on `401` and `400` with no retries, `SocketTimeoutException` retry exhaustion (`AiTimeoutException`), malformed JSON and missing candidates, Bean Validation failure, and blank API key failing with zero HTTP calls.
+- `GeminiNoteGeneratorTest` (14 tests in source, including `thinkingLevel` check and immediate no-retry timeout checks via `MockRestServiceServer` and custom interceptor)
+- `TopicServiceTest` (14 tests): owner-scoped CRUD, `important` default/update behavior, ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup, and atomic `renameSubject` (success, missing subject, existing target conflict).
 - `NoteServiceTest` (11 tests): owner-scoped manual note CRUD, `generateNote` saving `NoteSource.AI`, rejecting missing/non-owned topic before calling `NoteGenerator`, propagating AI failures without saving, preserving `NoteSource` on update, and rejecting missing/non-owned notes.
+- `GlobalExceptionHandlerTest` (7 tests): existing `409`/`401` plus `502`, `503`, `504` AI error mappings and `404`/`409` subject rename error mappings.
 - `NoteFlowIntegrationTest` (1 test): end-to-end `MockMvc` + Spring Security + PostgreSQL rollback test (with `@MockitoBean NoteGenerator`) covering important topic creation, AI note generation (`201`, `source == "AI"`), manual note CRUD, `400` validation errors, `504`/`503`/`502` AI error mappings leaving DB count unchanged, `404` cross-user isolation for User B (including never invoking `NoteGenerator`), and deleting a topic that has saved notes.
-- `GlobalExceptionHandlerTest` (5 tests): existing `409`/`401` plus `502`, `503`, and `504` AI error mappings.
-- `TopicServiceTest` (11 tests): owner-scoped CRUD, `important` default/update behavior, and ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup.
-- Existing tests: `AuthServiceTest` (5), `JwtAuthenticationFilterTest` (3), `AuthFlowIntegrationTest` (1), `AistudyplatformApplicationTests` (1).
+- `AuthFlowIntegrationTest` (1 test): registration, login, safe registration output, cross-user topic isolation, and atomic subject rename (`200`, `409` conflict, `404` cross-user isolation).
+- Existing tests: `AuthServiceTest` (5), `JwtAuthenticationFilterTest` (3), `AistudyplatformApplicationTests` (1).
+
+Live Gemini verification:
+- `GET /v1beta/models` returned HTTP 200 in 289ms.
+- `gemini-flash-latest` with `thinkingBudget=0` timed out at about 30s; `thinkingLevel=minimal` returned HTTP 400; omitting thinking configuration also timed out.
+- `gemini-3.5-flash-lite` with `thinkingLevel=minimal` returned one candidate with all required structured-note fields in 1,824ms on the final successful probe; a separate probe returned transient HTTP 503 after 8,265ms.
 
 Frontend verification:
-- `npm run lint` and `npm run build` passed cleanly after Slice 4.
-- Live AI generation in the browser with `gemini-flash-latest` was confirmed by the project owner.
+- `npm run lint` and `npm run build` passed cleanly after `0eb3b8b` (`0` errors).
 
 ---
 
 ## 7. Remaining Verification Before Closing Phase 4
 
-- Confirm the remaining Slice 4 browser scenarios (note editing, note deletion, topic importance toggling, topic deletion with notes, and AI failure handling).
+- Confirm the full live browser smoke test (grouped Subjects, draft subject, add topics, rename subject + `409` conflict, edit/delete topic, `ActionMenu` keyboard/`Escape`/mobile, live AI generation with `gemini-3.5-flash-lite` and `thinkingLevel=minimal`, note edit/delete, and topic `important` toggle), then rerun Maven after resolving the local cache lock.

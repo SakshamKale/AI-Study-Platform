@@ -20,6 +20,9 @@ Future pages shown in the Stitch design, such as AI notes, document upload, quiz
 - TypeScript
 - Tailwind CSS (global styles and utility support)
 - Spring Boot API on port `8080`
+- use puppeter is future make the ui better to make codex to review it 
+
+
 
 ## 3. Screens and routes
 

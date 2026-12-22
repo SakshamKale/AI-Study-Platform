@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 class GlobalExceptionHandlerTest {
 
@@ -34,7 +35,7 @@ class GlobalExceptionHandlerTest {
                 .handleAiGeneration(new AiGenerationException("upstream body must stay private"));
 
         assertEquals(HttpStatus.BAD_GATEWAY, response.getStatusCode());
-        assertEquals("AI note generation failed", response.getBody());
+        assertEquals("AI request failed, please try again", response.getBody());
     }
 
     @Test
@@ -71,5 +72,41 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals("A subject named \"Spring\" already exists", response.getBody());
+    }
+
+    @Test
+    void invalidSyllabusFileMapsToBadRequestResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleInvalidSyllabusFile(new InvalidSyllabusFileException("Invalid PDF"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Invalid PDF", response.getBody());
+    }
+
+    @Test
+    void oversizedUploadMapsToContentTooLargeResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleMaxUploadSizeExceeded(new MaxUploadSizeExceededException(10));
+
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, response.getStatusCode());
+        assertEquals("The uploaded file is too large", response.getBody());
+    }
+
+    @Test
+    void syllabusExtractionMapsToUnprocessableContentResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleSyllabusExtraction(new SyllabusExtractionException("No selectable text"));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
+        assertEquals("No selectable text", response.getBody());
+    }
+
+    @Test
+    void syllabusNotFoundMapsToNotFoundResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleSyllabusNotFound(new SyllabusNotFoundException(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals("Syllabus document not found: 99", response.getBody());
     }
 }

@@ -16,6 +16,7 @@ public class AiProperties {
     private long retryDelayMs;
     private int maxOutputTokens;
     private Integer thinkingBudget;
+    private String thinkingLevel;
 
     public String getApiKey() {
         return apiKey;
@@ -87,5 +88,13 @@ public class AiProperties {
 
     public void setThinkingBudget(Integer thinkingBudget) {
         this.thinkingBudget = thinkingBudget;
+    }
+
+    public String getThinkingLevel() {
+        return thinkingLevel;
+    }
+
+    public void setThinkingLevel(String thinkingLevel) {
+        this.thinkingLevel = thinkingLevel;
     }
 }

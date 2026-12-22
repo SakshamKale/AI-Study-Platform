@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -73,11 +74,39 @@ public ResponseEntity<String> handleValidationErrors(
                 .body(ex.getMessage());
     }
 
+    @ExceptionHandler(InvalidSyllabusFileException.class)
+    public ResponseEntity<String> handleInvalidSyllabusFile(InvalidSyllabusFileException ex) {
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ex.getMessage());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<String> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        return ResponseEntity
+                .status(HttpStatus.CONTENT_TOO_LARGE)
+                .body("The uploaded file is too large");
+    }
+
+    @ExceptionHandler(SyllabusExtractionException.class)
+    public ResponseEntity<String> handleSyllabusExtraction(SyllabusExtractionException ex) {
+        return ResponseEntity
+                .status(HttpStatus.UNPROCESSABLE_CONTENT)
+                .body(ex.getMessage());
+    }
+
+    @ExceptionHandler(SyllabusNotFoundException.class)
+    public ResponseEntity<String> handleSyllabusNotFound(SyllabusNotFoundException ex) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(ex.getMessage());
+    }
+
     @ExceptionHandler(AiGenerationException.class)
     public ResponseEntity<String> handleAiGeneration(AiGenerationException ex) {
         return ResponseEntity
                 .status(HttpStatus.BAD_GATEWAY)
-                .body("AI note generation failed");
+                .body("AI request failed, please try again");
     }
 
     @ExceptionHandler(AiRateLimitException.class)

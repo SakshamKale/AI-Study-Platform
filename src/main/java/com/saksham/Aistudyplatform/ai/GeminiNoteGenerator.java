@@ -87,7 +87,7 @@ public class GeminiNoteGenerator implements NoteGenerator {
                 throw new AiGenerationException("AI service returned an unsuccessful response", exception);
             } catch (RestClientException exception) {
                 boolean isTimeout = hasTimeoutCause(exception);
-                boolean retryable = isTimeout || exception instanceof ResourceAccessException;
+                boolean retryable = !isTimeout && exception instanceof ResourceAccessException;
                 LOGGER.warn("Gemini client failure (attempt {}/{}): {}",
                         attempt, maxAttempts, exceptionType(exception));
                 if (retryable && attempt < maxAttempts) {
@@ -134,7 +134,9 @@ public class GeminiNoteGenerator implements NoteGenerator {
         generationConfig.put("maxOutputTokens", aiProperties.getMaxOutputTokens());
         generationConfig.put("responseMimeType", "application/json");
         generationConfig.put("responseSchema", responseSchema());
-        if (aiProperties.getThinkingBudget() != null) {
+        if (StringUtils.hasText(aiProperties.getThinkingLevel())) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingLevel", aiProperties.getThinkingLevel()));
+        } else if (aiProperties.getThinkingBudget() != null) {
             generationConfig.put("thinkingConfig", Map.of("thinkingBudget", aiProperties.getThinkingBudget()));
         }
 

@@ -16,7 +16,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | Phase | Planned outcome | Status |
 |---|---|---|
 | 4 | Generate structured notes from topics; validate output; handle model failures | Slices 1–4 implemented; live AI generation confirmed; remaining browser scenarios need verification |
-| 5 | Upload PDF, extract text/topics, and let the user review results | Planned |
+| 5 | Upload PDF, extract text/topics, and let the user review results | Completed; owner verified topic suggestions, passing tests, and PDF processing within the request time limit |
 | 6 | Generate quizzes/flashcards and track attempts and scores | Planned |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | Planned |
 | 8 | Bounded Study Coach agent that drafts study plans | Planned |
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 Slices 1–4 and the Subject-grouped topic UI (including atomic `PUT /api/topics/subjects/rename`) are implemented and verified by automated backend tests (`55` passing) plus frontend `lint`/`build`. The next step is manual browser verification of the full Subject → Topic → AI Notes workflow before committing and moving to Phase 5.
+Phase 5 is complete. It provides PDF validation, page-aware extraction with bounded Gemini Vision OCR fallback, owner-scoped document/page persistence, syllabus-level Gemini topic suggestions, and user review before topics are saved. The owner reports that the topics now follow the syllabus unit/practical structure, tests pass, and PDF analysis completes without the previous timeout. The next roadmap phase is Phase 6: quiz and flashcard generation with attempt and score tracking. RAG, embeddings, and pgvector remain Phase 7 work.
 
 ## Architecture sequence
 

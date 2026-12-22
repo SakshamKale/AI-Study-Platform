@@ -1,0 +1,17 @@
+package com.saksham.Aistudyplatform.repository;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.saksham.Aistudyplatform.entity.SyllabusDocument;
+
+public interface SyllabusDocumentRepository extends JpaRepository<SyllabusDocument, Long> {
+
+    @EntityGraph(attributePaths = "pages")
+    Optional<SyllabusDocument> findByIdAndUserEmail(Long id, String email);
+
+    List<SyllabusDocument> findByUserEmailOrderByCreatedAtDesc(String email);
+}

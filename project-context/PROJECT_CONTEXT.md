@@ -8,10 +8,10 @@ The project must be built for understanding, not for generating large amounts of
 
 ## Product direction
 
-The current product lets authenticated users create and manage private study topics. The official roadmap plans the following product capabilities, but they are not implemented unless explicitly stated in `CURRENT_STATUS.md`:
+The current product lets authenticated users create and manage private study topics, generate structured AI notes, and upload PDFs for validated, page-aware text extraction. The official roadmap plans the following product capabilities, but they are not implemented unless explicitly stated in `CURRENT_STATUS.md`:
 
-- Structured AI-generated notes
-- Syllabus and PDF processing
+- Structured AI-generated notes (implemented in Phase 4)
+- Syllabus and PDF processing (Phase 5 completed: upload validation, page-aware extraction, bounded Gemini Vision OCR fallback for scanned/low-text PDF pages, persistence, syllabus-level Gemini topic suggestions, and human review)
 - Quizzes, flashcards, and progress tracking
 - Grounded PDF chat with citations
 - A bounded study-coach agent
@@ -36,6 +36,7 @@ The long-term goal is a reliable, measurable, production-ready AI study platform
 | Backend | Java 21, Spring Boot 4.1.2, Maven |
 | Data | PostgreSQL, Spring Data JPA, Hibernate |
 | Backend security | Spring Security, BCrypt, JJWT |
+| PDF processing | Apache PDFBox 3.0.8 (validation and page-aware text extraction) |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
 | Testing | JUnit 5, Mockito, Spring Boot integration testing, MockMvc |
 | Local development | Spring Boot on port 8080; Next.js on port 3000 |
