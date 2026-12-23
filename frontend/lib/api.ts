@@ -43,6 +43,67 @@ export type SyllabusTopicSuggestionResponse = {
   subject: string;
   suggestions: SyllabusTopicSuggestion[];
 };
+export type QuizSource = "MANUAL" | "AI";
+export type QuizQuestion = { id: number; position: number; prompt: string; options: string[] };
+export type Quiz = {
+  id: number;
+  topicId: number;
+  title: string;
+  source: QuizSource;
+  sourceNoteId: number | null;
+  questions: QuizQuestion[];
+  attemptCount: number;
+  latestCorrectCount: number | null;
+  latestQuestionCount: number | null;
+  latestSubmittedAt: string | null;
+};
+export type QuizQuestionInput = {
+  prompt: string;
+  options: string[];
+  correctOptionIndex: number;
+  explanation?: string | null;
+};
+export type QuizInput = { title: string; questions: QuizQuestionInput[] };
+export type QuizAttemptInput = {
+  answers: { questionId: number; selectedOptionIndex: number }[];
+};
+export type QuizAttemptResult = {
+  questionId: number;
+  selectedOptionIndex: number;
+  correctOptionIndex: number;
+  correct: boolean;
+  explanation: string | null;
+};
+export type QuizAttempt = {
+  id: number;
+  quizId: number;
+  correctCount: number;
+  questionCount: number;
+  submittedAt: string;
+  answers: QuizAttemptResult[];
+};
+export type QuizAttemptSummary = {
+  id: number;
+  correctCount: number;
+  questionCount: number;
+  submittedAt: string;
+};
+export type Flashcard = {
+  id: number;
+  topicId: number;
+  front: string;
+  back: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type FlashcardInput = { front: string; back: string };
+export type FlashcardRating = "AGAIN" | "HARD" | "GOOD" | "EASY";
+export type FlashcardReview = {
+  id: number;
+  flashcardId: number;
+  rating: FlashcardRating;
+  reviewedAt: string;
+};
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -73,6 +134,21 @@ export const getNotes = (token: string, topicId: string) => request<Note[]>(`/to
 export const generateNote = (token: string, topicId: number) => request<Note>(`/topics/${topicId}/notes/generate`, { method: "POST", headers: authHeaders(token) });
 export const updateNote = (token: string, noteId: number, input: NoteInput) => request<Note>(`/notes/${noteId}`, { method: "PUT", headers: authHeaders(token), body: JSON.stringify(input) });
 export const deleteNote = (token: string, noteId: number) => request<void>(`/notes/${noteId}`, { method: "DELETE", headers: authHeaders(token) });
+export const getQuizzes = (token: string, topicId: number) => request<Quiz[]>(`/topics/${topicId}/quizzes`, { headers: authHeaders(token) });
+export const createQuiz = (token: string, topicId: number, input: QuizInput) => request<Quiz>(`/topics/${topicId}/quizzes`, { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const generateQuiz = (token: string, topicId: number) => request<Quiz>(`/topics/${topicId}/quizzes/generate`, { method: "POST", headers: authHeaders(token) });
+export const getQuiz = (token: string, quizId: number) => request<Quiz>(`/quizzes/${quizId}`, { headers: authHeaders(token) });
+export const updateQuiz = (token: string, quizId: number, input: QuizInput) => request<Quiz>(`/quizzes/${quizId}`, { method: "PUT", headers: authHeaders(token), body: JSON.stringify(input) });
+export const deleteQuiz = (token: string, quizId: number) => request<void>(`/quizzes/${quizId}`, { method: "DELETE", headers: authHeaders(token) });
+export const submitQuizAttempt = (token: string, quizId: number, input: QuizAttemptInput) => request<QuizAttempt>(`/quizzes/${quizId}/attempts`, { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const getQuizAttempts = (token: string, quizId: number) => request<QuizAttemptSummary[]>(`/quizzes/${quizId}/attempts`, { headers: authHeaders(token) });
+export const getFlashcards = (token: string, topicId: number) => request<Flashcard[]>(`/topics/${topicId}/flashcards`, { headers: authHeaders(token) });
+export const createFlashcard = (token: string, topicId: number, input: FlashcardInput) => request<Flashcard>(`/topics/${topicId}/flashcards`, { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const generateFlashcards = (token: string, topicId: number) => request<Flashcard[]>(`/topics/${topicId}/flashcards/generate`, { method: "POST", headers: authHeaders(token) });
+export const updateFlashcard = (token: string, flashcardId: number, input: FlashcardInput) => request<Flashcard>(`/flashcards/${flashcardId}`, { method: "PUT", headers: authHeaders(token), body: JSON.stringify(input) });
+export const deleteFlashcard = (token: string, flashcardId: number) => request<void>(`/flashcards/${flashcardId}`, { method: "DELETE", headers: authHeaders(token) });
+export const reviewFlashcard = (token: string, flashcardId: number, rating: FlashcardRating) => request<FlashcardReview>(`/flashcards/${flashcardId}/reviews`, { method: "POST", headers: authHeaders(token), body: JSON.stringify({ rating }) });
+export const getFlashcardReviews = (token: string, flashcardId: number) => request<FlashcardReview[]>(`/flashcards/${flashcardId}/reviews`, { headers: authHeaders(token) });
 export const createSyllabus = (token: string, file: File) => {
   const body = new FormData();
   body.append("file", file);

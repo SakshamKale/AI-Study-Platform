@@ -60,16 +60,17 @@ public class SyllabusExtractionService {
 
     public SyllabusExtractionResponse extract(MultipartFile file) {
         SyllabusUploadResponse upload = syllabusUploadService.validate(file);
-        List<SyllabusPageResponse> pages = new ArrayList<>(pdfTextExtractor.extract(file));
+        List<SyllabusPageResponse> pages = new ArrayList<>(pdfTextExtractor.extract(file, maxPages));
 
         if (pages.isEmpty()) {
             throw new SyllabusExtractionException("The PDF does not contain any pages");
         }
+        // Keep a defensive check for other PdfTextExtractor implementations; PdfBoxTextExtractor
+        // applies this limit earlier, before stripping page text.
         if (pages.size() > maxPages) {
             throw new SyllabusExtractionException(
                     "The PDF has too many pages. Maximum allowed is " + maxPages);
         }
-
         pages = applyOcrFallbackIfNeeded(file, pages);
 
         long characterCount = pages.stream()
@@ -114,18 +115,13 @@ public class SyllabusExtractionService {
             return pages;
         }
 
-        long totalReadableCharacters = pages.stream()
-                .mapToLong(page -> countNonWhitespace(safeText(page)))
-                .sum();
-        if (lowTextPages.size() > maxOcrPages && totalReadableCharacters < minPageTextCharacters) {
+        if (lowTextPages.size() > maxOcrPages) {
             throw new SyllabusExtractionException(
-                    "Scanned PDFs are limited to " + maxOcrPages + " pages");
+                    "This PDF has more than " + maxOcrPages
+                            + " low-text pages that need OCR. Split the PDF and try again.");
         }
 
-        List<Integer> pagesToOcr = lowTextPages.stream()
-                .limit(maxOcrPages)
-                .toList();
-        Map<Integer, String> ocrTextByPage = pdfPageOcrExtractor.extractText(file, pagesToOcr).stream()
+        Map<Integer, String> ocrTextByPage = pdfPageOcrExtractor.extractText(file, lowTextPages).stream()
                 .filter(page -> countNonWhitespace(safeText(page)) > 0)
                 .collect(Collectors.toMap(
                         SyllabusPageResponse::getPageNumber,

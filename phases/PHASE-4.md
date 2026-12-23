@@ -131,7 +131,7 @@ All endpoints require `Authorization: Bearer <JWT>`:
 
 ## 6. Verification Evidence (Slices 1–4)
 
-Surefire reports in `target/surefire-reports/` from the previous test run recorded **56 passing tests across 9 test classes** (0 failures, 0 errors, 0 skipped). The latest `.\mvnw.cmd test` attempt under JDK 23 was blocked before test execution because Maven could not open the existing local-repository lock for the Spring Boot parent POM; no new pass/fail count is claimed for this edit:
+The project owner has confirmed Phase 4 testing is complete. Subsequent full-project verification on 2026-12-23 ran the backend suite with **111 tests passed, 0 failures, 0 errors, and 0 skipped**, and frontend lint and production build passed. These later checks cover the current repository state, including Phase 4. Live Gemini generation was also confirmed by the owner during Phase 4 development. Historical implementation details below describe the Phase 4 test coverage:
 
 - `GeminiNoteGeneratorTest` (14 tests in source, including `thinkingLevel` check and immediate no-retry timeout checks via `MockRestServiceServer` and custom interceptor)
 - `TopicServiceTest` (14 tests): owner-scoped CRUD, `important` default/update behavior, ordered `deleteByTopicIdAndUserEmail` -> `topicRepository.delete` cleanup, and atomic `renameSubject` (success, missing subject, existing target conflict).
@@ -151,6 +151,6 @@ Frontend verification:
 
 ---
 
-## 7. Remaining Verification Before Closing Phase 4
+## 7. Phase 4 Completion
 
-- Confirm the full live browser smoke test (grouped Subjects, draft subject, add topics, rename subject + `409` conflict, edit/delete topic, `ActionMenu` keyboard/`Escape`/mobile, live AI generation with `gemini-3.5-flash-lite` and `thinkingLevel=minimal`, note edit/delete, and topic `important` toggle), then rerun Maven after resolving the local cache lock.
+Phase 4 is complete, including testing, as confirmed by the project owner. Phase 5 syllabus reliability work and its verification are documented separately in `PHASE-5.md` and `project-context/CURRENT_STATUS.md`.

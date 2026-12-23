@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.inOrder;
@@ -47,6 +48,12 @@ class TopicServiceTest {
 
     @Mock
     private NoteRepository noteRepository;
+
+    @Mock
+    private QuizService quizService;
+
+    @Mock
+    private FlashcardService flashcardService;
 
     @InjectMocks
     private TopicService topicService;
@@ -203,10 +210,13 @@ class TopicServiceTest {
         Topic topic = topic("Java", "OOP");
         when(topicRepository.findByIdAndUserEmail(1L, USER_EMAIL))
                 .thenReturn(Optional.of(topic));
+        when(quizService.quizzesForTopicCleanup(1L, USER_EMAIL)).thenReturn(List.of());
 
         topicService.deleteTopic(1L);
 
-        InOrder deletionOrder = inOrder(noteRepository, topicRepository);
+        InOrder deletionOrder = inOrder(quizService, flashcardService, noteRepository, topicRepository);
+        deletionOrder.verify(quizService).quizzesForTopicCleanup(1L, USER_EMAIL);
+        deletionOrder.verify(flashcardService).deleteFlashcardsForTopic(1L, USER_EMAIL);
         deletionOrder.verify(noteRepository)
                 .deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
         deletionOrder.verify(topicRepository).delete(topic);
@@ -221,6 +231,8 @@ class TopicServiceTest {
                 () -> topicService.deleteTopic(1L));
 
         verify(topicRepository).findByIdAndUserEmail(1L, USER_EMAIL);
+        verifyNoInteractions(quizService);
+        verifyNoInteractions(flashcardService);
         verify(noteRepository, never()).deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
         verify(topicRepository, never()).delete(any(Topic.class));
     }

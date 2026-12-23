@@ -66,8 +66,10 @@ Current extraction limits:
 - Maximum file size: 10 MB
 - Maximum pages: 100
 - Maximum extracted characters: 200,000
+- Maximum low-text OCR pages: 15; PDFs exceeding this are rejected instead of partially OCRed
+- Maximum rendered OCR page size: 12,000,000 pixels
 
-Password-protected or unreadable PDFs return `422 Unprocessable Content`. Low-text visual pages may use the bounded Gemini Vision OCR fallback. PDFs that still contain fewer than five readable characters after extraction/OCR return `422`.
+PDFs requiring a password or exceeding an extraction/OCR safety limit return `422 Unprocessable Content`. A PDF that opens without a password is accepted even if PDFBox reports it as encrypted. Low-text pages may use bounded Gemini Vision OCR. PDFs that still contain fewer than five readable characters after extraction/OCR return `422`.
 
 ## 5. Current execution flow
 
@@ -77,9 +79,10 @@ Browser
   -> Spring Security validates JWT
   -> SyllabusController receives MultipartFile
   -> SyllabusUploadService validates size and PDF signature
-  -> PdfBoxTextExtractor opens the PDF
+  -> PdfBoxTextExtractor opens the PDF and checks the 100-page limit before extracting text
   -> PDFTextStripper extracts each page
-  -> SyllabusExtractionService applies page/text limits and invokes bounded OCR for low-text visual pages when needed
+  -> SyllabusExtractionService applies the OCR-page limit and invokes OCR only when 15 or fewer pages need it
+  -> GeminiPdfPageOcrExtractor checks each page's pixel limit before rendering
   -> SyllabusExtractionResponse returns page-aware text
 ```
 
@@ -148,6 +151,13 @@ frontend displays the suggestions for editing and selection, then saves each
 approved topic through the existing `POST /api/topics` endpoint using the
 subject currently open in the UI.
 
+Invalid individual Gemini suggestions are skipped while valid items are kept;
+the request fails if no usable suggestions remain. If Gemini fails after the
+document is saved, the frontend keeps its document ID and subject in
+`sessionStorage` and offers a retry through this endpoint, including after a
+page refresh. The retry record is cleared after suggestions succeed or the user
+clears it. Clearing retry state does not delete the saved extracted text.
+
 ### Slice 4 execution flow
 
 ```text
@@ -165,6 +175,9 @@ Subject page
 
 No new database table or subject column was added. The current subject is
 frontend workflow context; only approved topics are persisted.
+Sanitized filenames longer than 255 characters are rejected with `400 Bad
+Request`, matching the database column limit. When all approved topics already
+exist, the frontend says that no new topics were added.
 
 ## 7. Security and trust boundaries
 
@@ -196,7 +209,7 @@ The run covered:
 - `SyllabusExtractionServiceTest`: 4 tests
 - `SyllabusUploadServiceTest`: 4 tests
 
-`PdfBoxTextExtractorTest` is present in the source and should be included in the next focused or full Maven run. The Mockito dynamic-agent messages shown during the test run were warnings, not test failures.
+At the time of this historical focused run, `PdfBoxTextExtractorTest` was not included; it was covered by later verification. The Mockito dynamic-agent messages shown during the test run were warnings, not test failures.
 
 After Slice 3 was implemented, the following focused command was run with JDK 23:
 
@@ -208,7 +221,13 @@ Skipped: 0
 BUILD SUCCESS
 ```
 
-That run covered `SyllabusControllerTest` (4), `GlobalExceptionHandlerTest` (11), `SyllabusDocumentServiceTest` (4), `SyllabusExtractionServiceTest` (4), and `SyllabusUploadServiceTest` (4). The Mockito dynamic-agent messages were warnings only. `PdfBoxTextExtractorTest` and `SyllabusPersistenceFlowIntegrationTest` were not included in this command; the latter still requires a full PostgreSQL-backed run.
+That run covered `SyllabusControllerTest` (4), `GlobalExceptionHandlerTest` (11), `SyllabusDocumentServiceTest` (4), `SyllabusExtractionServiceTest` (4), and `SyllabusUploadServiceTest` (4). The Mockito dynamic-agent messages were warnings only. `PdfBoxTextExtractorTest` and `SyllabusPersistenceFlowIntegrationTest` were not included in that command; both were included in the later full suite recorded below.
+
+The full Maven suite after the reliability fixes passed under JDK 23 with local
+PostgreSQL available on 2026-12-23: 111 tests, 0 failures, 0 errors, and 0
+skipped. The focused PDF/Gemini suite passed 35 tests. Frontend `npm run lint`
+and `npm run build` passed. The retry-after-refresh flow has not yet been
+manually exercised in a live browser.
 
 ## 9. Not implemented yet
 
@@ -219,8 +238,11 @@ That run covered `SyllabusControllerTest` (4), `GlobalExceptionHandlerTest` (11)
 
 ## 10. Completion and next phase
 
-Phase 5 is complete. The delivered scope includes authenticated PDF validation, page-aware PDFBox extraction, bounded Gemini Vision OCR for low-text scanned pages, owner-scoped document and page-text persistence, Gemini topic suggestions, and frontend review before approved topics are saved.
+Phase 5 is complete. The delivered scope includes authenticated PDF validation, page-aware PDFBox extraction, bounded Gemini Vision OCR for low-text scanned pages, owner-scoped document and page-text persistence, Gemini topic suggestions, retry after suggestion failures, and frontend review before approved topics are saved. Safety limits reject over-limit PDFs rather than silently returning suggestions from incomplete extraction.
 
-The topic prompt selects a primary syllabus hierarchy (units/modules, then practicals, then problem-solving units) and avoids creating a separate topic for every sub-concept. The owner verified that generated topics now match the syllabus unit/practical structure, tests pass, and the PDF flow completes without the previous timeout. An earlier focused offline run recorded 44 passing tests; no exact test count or latency measurement was supplied for the latest verification.
+The topic prompt selects a primary syllabus hierarchy (units/modules, then practicals, then problem-solving units) and avoids creating a separate topic for every sub-concept. The owner verified that generated topics match the syllabus unit/practical structure. The reliability-fix verification recorded 111 passing backend tests and passing frontend lint/build; no new live Gemini latency measurement was taken.
 
-The next roadmap work is Phase 6: quiz and flashcard generation, recording attempts, and tracking scores. RAG, embeddings, and pgvector remain Phase 7 scope. The implementation and documentation changes have not yet been committed.
+The original Phase 5 implementation was committed on `main` as `b8106e6`.
+These reliability follow-up changes are currently uncommitted. The next roadmap
+work is Phase 6: quiz and flashcard generation, recording attempts, and tracking
+scores. RAG, embeddings, and pgvector remain Phase 7 scope.

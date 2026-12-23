@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ActionMenu } from "@/components/ActionMenu";
 import { DashboardHeader } from "@/components/DashboardHeader";
@@ -24,6 +24,66 @@ function isUnauthorized(message: string): boolean {
 }
 
 type ReviewSuggestion = SyllabusTopicSuggestion & { selected: boolean };
+type PendingSyllabusRetry = { documentId: number; subjectName: string };
+
+const PENDING_SYLLABUS_RETRIES_KEY = "focused-study.pending-syllabus-retries";
+const pendingSyllabusRetryListeners = new Set<() => void>();
+
+function parsePendingSyllabusRetries(raw: string | null): Record<string, PendingSyllabusRetry> {
+  try {
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, PendingSyllabusRetry] => {
+        const value = entry[1] as Partial<PendingSyllabusRetry> | null;
+        return Boolean(
+          value &&
+          typeof value.documentId === "number" &&
+          Number.isSafeInteger(value.documentId) &&
+          value.documentId > 0 &&
+          typeof value.subjectName === "string" &&
+          value.subjectName === entry[0]
+        );
+      })
+    );
+  } catch {
+    return {};
+  }
+}
+
+function subscribePendingSyllabusRetries(listener: () => void) {
+  pendingSyllabusRetryListeners.add(listener);
+  return () => {
+    pendingSyllabusRetryListeners.delete(listener);
+  };
+}
+
+function notifyPendingSyllabusRetryListeners() {
+  pendingSyllabusRetryListeners.forEach((listener) => listener());
+}
+
+function getPendingSyllabusRetriesSnapshot() {
+  return sessionStorage.getItem(PENDING_SYLLABUS_RETRIES_KEY);
+}
+
+function savePendingSyllabusRetry(retry: PendingSyllabusRetry) {
+  const pending = parsePendingSyllabusRetries(getPendingSyllabusRetriesSnapshot());
+  pending[retry.subjectName] = retry;
+  sessionStorage.setItem(PENDING_SYLLABUS_RETRIES_KEY, JSON.stringify(pending));
+  notifyPendingSyllabusRetryListeners();
+}
+
+function removePendingSyllabusRetry(subject: string) {
+  const pending = parsePendingSyllabusRetries(getPendingSyllabusRetriesSnapshot());
+  delete pending[subject];
+  if (Object.keys(pending).length === 0) {
+    sessionStorage.removeItem(PENDING_SYLLABUS_RETRIES_KEY);
+  } else {
+    sessionStorage.setItem(PENDING_SYLLABUS_RETRIES_KEY, JSON.stringify(pending));
+  }
+  notifyPendingSyllabusRetryListeners();
+}
 
 export function SubjectDetailClient() {
   const router = useRouter();
@@ -45,6 +105,17 @@ export function SubjectDetailClient() {
   const [syllabusNotice, setSyllabusNotice] = useState("");
   const [reviewSuggestions, setReviewSuggestions] = useState<ReviewSuggestion[]>([]);
   const [savingSuggestions, setSavingSuggestions] = useState(false);
+  const [syllabusRetrying, setSyllabusRetrying] = useState(false);
+
+  const pendingSyllabusRetriesJson = useSyncExternalStore(
+    subscribePendingSyllabusRetries,
+    getPendingSyllabusRetriesSnapshot,
+    () => null
+  );
+  const pendingSyllabusRetry = useMemo(
+    () => parsePendingSyllabusRetries(pendingSyllabusRetriesJson)[subjectName] ?? null,
+    [pendingSyllabusRetriesJson, subjectName]
+  );
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
@@ -164,10 +235,13 @@ export function SubjectDetailClient() {
       setReviewSuggestions([]);
       setSyllabusUploading(true);
       const document = await createSyllabus(token, syllabusFile);
+      const retry = { documentId: document.id, subjectName };
+      savePendingSyllabusRetry(retry);
       const result = await suggestSyllabusTopics(token, document.id, subjectName);
       setReviewSuggestions(
         result.suggestions.map((suggestion) => ({ ...suggestion, selected: true }))
       );
+      removePendingSyllabusRetry(subjectName);
       setSyllabusNotice(`Gemini found ${result.suggestions.length} suggestions. Review them before saving.`);
       setSyllabusFile(null);
     } catch (caught) {
@@ -175,6 +249,41 @@ export function SubjectDetailClient() {
     } finally {
       setSyllabusUploading(false);
     }
+  }
+
+  async function retrySyllabusSuggestions() {
+    if (!pendingSyllabusRetry || syllabusRetrying) return;
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    try {
+      setSyllabusError("");
+      setSyllabusNotice("");
+      setSyllabusRetrying(true);
+      const result = await suggestSyllabusTopics(
+        token,
+        pendingSyllabusRetry.documentId,
+        pendingSyllabusRetry.subjectName
+      );
+      setReviewSuggestions(
+        result.suggestions.map((suggestion) => ({ ...suggestion, selected: true }))
+      );
+      removePendingSyllabusRetry(pendingSyllabusRetry.subjectName);
+      setSyllabusNotice(`Gemini found ${result.suggestions.length} suggestions. Review them before saving.`);
+    } catch (caught) {
+      handleFailure(caught, "Unable to analyze this syllabus.", setSyllabusError);
+    } finally {
+      setSyllabusRetrying(false);
+    }
+  }
+
+  function dismissSyllabusRetry() {
+    if (!pendingSyllabusRetry) return;
+    removePendingSyllabusRetry(pendingSyllabusRetry.subjectName);
+    setSyllabusNotice("Retry details cleared. The saved syllabus text remains in your account.");
   }
 
   function updateSuggestion(index: number, topic: string) {
@@ -234,9 +343,11 @@ export function SubjectDetailClient() {
 
       setReviewSuggestions([]);
       setSyllabusNotice(
-        createdTopics.length === 1
-          ? "1 topic was added to this subject."
-          : `${createdTopics.length} topics were added to this subject.`
+        createdTopics.length === 0
+          ? "All selected topics already exist; nothing new was added."
+          : createdTopics.length === 1
+            ? "1 topic was added to this subject."
+            : `${createdTopics.length} topics were added to this subject.`
       );
     } catch (caught) {
       handleFailure(caught, "Some approved topics could not be saved.", setSyllabusError);
@@ -578,23 +689,47 @@ export function SubjectDetailClient() {
               </p>
               {syllabusError && <div className="alert" role="alert">{syllabusError}</div>}
               {syllabusNotice && <div className="alert success" role="status">{syllabusNotice}</div>}
-              <form className="form" onSubmit={(event) => void uploadSyllabus(event)}>
-                <div className="field">
-                  <label htmlFor="syllabus-file">Syllabus PDF</label>
-                  <input
-                    id="syllabus-file"
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    onChange={(event) => setSyllabusFile(event.target.files?.[0] ?? null)}
-                  />
-                  <span className="input-help">Maximum size: 10 MB.</span>
-                </div>
-                <div className="form-actions">
-                  <button className="button button-secondary" type="submit" disabled={syllabusUploading}>
-                    {syllabusUploading ? "Analyzing…" : "Upload and suggest topics"}
-                  </button>
-                </div>
-              </form>
+              {pendingSyllabusRetry ? (
+                <>
+                  <p>Your uploaded syllabus is saved. Retry topic suggestions without uploading it again.</p>
+                  <div className="form-actions">
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      onClick={() => void retrySyllabusSuggestions()}
+                      disabled={syllabusRetrying}
+                    >
+                      {syllabusRetrying ? "Retrying…" : "Retry topic suggestions"}
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={dismissSyllabusRetry}
+                      disabled={syllabusRetrying}
+                    >
+                      Clear retry
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <form className="form" onSubmit={(event) => void uploadSyllabus(event)}>
+                  <div className="field">
+                    <label htmlFor="syllabus-file">Syllabus PDF</label>
+                    <input
+                      id="syllabus-file"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={(event) => setSyllabusFile(event.target.files?.[0] ?? null)}
+                    />
+                    <span className="input-help">Maximum size: 10 MB.</span>
+                  </div>
+                  <div className="form-actions">
+                    <button className="button button-secondary" type="submit" disabled={syllabusUploading}>
+                      {syllabusUploading ? "Analyzing…" : "Upload and suggest topics"}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {reviewSuggestions.length > 0 && (
                 <div className="suggestion-review">

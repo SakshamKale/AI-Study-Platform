@@ -75,6 +75,33 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void quizNotFoundMapsToNotFoundResponse() {
+        ResponseEntity<String> response = exceptionHandler.handleQuizNotFound(new QuizNotFoundException(7L));
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void flashcardNotFoundMapsToNotFoundResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleFlashcardNotFound(new FlashcardNotFoundException(8L));
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals("Flashcard not found: 8", response.getBody());
+    }
+
+    @Test
+    void quizLockedMapsToConflictResponse() {
+        ResponseEntity<String> response = exceptionHandler.handleQuizLocked(new QuizLockedException());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+    }
+
+    @Test
+    void invalidQuizAttemptMapsToBadRequestResponse() {
+        ResponseEntity<String> response = exceptionHandler.handleInvalidQuizAttempt(
+                new InvalidQuizAttemptException("Answer every question"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
     void invalidSyllabusFileMapsToBadRequestResponse() {
         ResponseEntity<String> response = exceptionHandler
                 .handleInvalidSyllabusFile(new InvalidSyllabusFileException("Invalid PDF"));

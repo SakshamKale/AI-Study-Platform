@@ -81,15 +81,27 @@ class GeminiTopicSuggesterTest {
     }
 
     @Test
-    void invalidStructuredResponseThenSuccessRetries() throws Exception {
+    void malformedStructuredJsonThenSuccessRetries() throws Exception {
         TestContext context = testContext(1, API_KEY);
         context.server.expect(requestTo(GENERATION_URL))
-                .andRespond(withSuccess(geminiResponse(
-                        "[{\"topic\":\"\",\"pageNumbers\":[]}]"), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(geminiResponse("{not-json"), MediaType.APPLICATION_JSON));
         context.server.expect(requestTo(GENERATION_URL))
                 .andRespond(withSuccess(geminiResponse(validSuggestions()), MediaType.APPLICATION_JSON));
 
         assertEquals(2, context.suggester.suggest("Java", pages()).size());
+        context.server.verify();
+    }
+
+    @Test
+    void skipsInvalidSuggestionItemsAndKeepsValidOnes() throws Exception {
+        TestContext context = testContext(0, API_KEY);
+        context.server.expect(requestTo(GENERATION_URL))
+                .andRespond(withSuccess(geminiResponse(mixedSuggestionsJson()), MediaType.APPLICATION_JSON));
+
+        var suggestions = context.suggester.suggest("Java", pages());
+
+        assertEquals(1, suggestions.size());
+        assertEquals("Classes", suggestions.get(0).getTopic());
         context.server.verify();
     }
 
@@ -158,7 +170,7 @@ class GeminiTopicSuggesterTest {
     }
 
     @Test
-    void malformedJsonMissingCandidatesAndInvalidSuggestionsFail() throws Exception {
+    void malformedJsonMissingCandidatesAndAllInvalidSuggestionsFail() throws Exception {
         TestContext malformed = testContext(0, API_KEY);
         malformed.server.expect(requestTo(GENERATION_URL))
                 .andRespond(withSuccess(geminiResponse("{not-json"), MediaType.APPLICATION_JSON));
@@ -266,6 +278,14 @@ class GeminiTopicSuggesterTest {
         second.put("topic", "Inheritance");
         second.put("pageNumbers", List.of(2));
         return objectMapper.writeValueAsString(List.of(first, second));
+    }
+
+    private String mixedSuggestionsJson() throws JacksonException {
+        Map<String, Object> valid = Map.of("topic", "Classes", "pageNumbers", List.of(1));
+        Map<String, Object> blank = Map.of("topic", "   ", "pageNumbers", List.of(1));
+        Map<String, Object> unknownPage = Map.of("topic", "Unknown page", "pageNumbers", List.of(99));
+        Map<String, Object> tooLong = Map.of("topic", "x".repeat(201), "pageNumbers", List.of(2));
+        return objectMapper.writeValueAsString(List.of(valid, blank, unknownPage, tooLong));
     }
 
     private String geminiResponse(String suggestionsJson) throws JacksonException {

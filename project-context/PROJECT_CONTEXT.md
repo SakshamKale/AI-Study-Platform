@@ -11,13 +11,17 @@ The project must be built for understanding, not for generating large amounts of
 The current product lets authenticated users create and manage private study topics, generate structured AI notes, and upload PDFs for validated, page-aware text extraction. The official roadmap plans the following product capabilities, but they are not implemented unless explicitly stated in `CURRENT_STATUS.md`:
 
 - Structured AI-generated notes (implemented in Phase 4)
-- Syllabus and PDF processing (Phase 5 completed: upload validation, page-aware extraction, bounded Gemini Vision OCR fallback for scanned/low-text PDF pages, persistence, syllabus-level Gemini topic suggestions, and human review)
-- Quizzes, flashcards, and progress tracking
+- Syllabus and PDF processing (Phase 5 completed: upload validation, page-aware extraction, bounded Gemini Vision OCR fallback for scanned/low-text PDF pages, persistence, syllabus-level Gemini topic suggestions, human review, explicit PDF safety limits, and retry after Gemini suggestion failure)
+- Quizzes, flashcards, and progress tracking (Phase 6 Slices 1–3 implement manual and AI quiz APIs, server scoring/history, and manual flashcard/review APIs; AI flashcards and UI remain planned)
 - Grounded PDF chat with citations
 - A bounded study-coach agent
 - Moodle and calendar imports
 
 The long-term goal is a reliable, measurable, production-ready AI study platform, not merely a chatbot connected to an API.
+
+## Current phase
+
+Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by the project owner. Phase 5 (syllabus PDF processing and topic suggestions) is implemented; automated backend and frontend checks pass, while retry-after-refresh browser verification remains pending. Phase 6 Slices 1–3 are implemented: manual quizzes, server-side scoring and attempt history, validated Gemini quiz generation, and manual topic-level flashcards with rated review history. AI flashcards and quiz/flashcard UI remain. RAG is planned for Phase 7.
 
 ## Engineering principles
 

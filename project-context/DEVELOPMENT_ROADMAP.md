@@ -15,9 +15,9 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 
 | Phase | Planned outcome | Status |
 |---|---|---|
-| 4 | Generate structured notes from topics; validate output; handle model failures | Slices 1–4 implemented; live AI generation confirmed; remaining browser scenarios need verification |
-| 5 | Upload PDF, extract text/topics, and let the user review results | Completed; owner verified topic suggestions, passing tests, and PDF processing within the request time limit |
-| 6 | Generate quizzes/flashcards and track attempts and scores | Planned |
+| 4 | Generate structured notes from topics; validate output; handle model failures | Completed; implementation and testing are complete, including live AI generation (owner-confirmed) |
+| 5 | Upload PDF, extract text/topics, and let the user review results | Implemented and automated checks pass; retry-after-refresh still needs a manual browser check |
+| 6 | Generate quizzes/flashcards and track attempts and scores | In progress; Slices 1–3 manual/AI quiz backend, server scoring/history, and manual flashcard/review APIs implemented; AI flashcards and UI remain |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | Planned |
 | 8 | Bounded Study Coach agent that drafts study plans | Planned |
 | 9 | Moodle/calendar, ICS, or PDF academic-event import | Planned |
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 5 is complete. It provides PDF validation, page-aware extraction with bounded Gemini Vision OCR fallback, owner-scoped document/page persistence, syllabus-level Gemini topic suggestions, and user review before topics are saved. The owner reports that the topics now follow the syllabus unit/practical structure, tests pass, and PDF analysis completes without the previous timeout. The next roadmap phase is Phase 6: quiz and flashcard generation with attempt and score tracking. RAG, embeddings, and pgvector remain Phase 7 work.
+Phase 4 testing is complete (owner-confirmed). Phase 5 reliability work is implemented; its earlier backend suite passed 111 tests and frontend lint/build passed, with a manual retry-after-refresh browser check remaining. Phase 6 Slices 1–3 now include manual quizzes, server scoring/history, validated Gemini quiz generation, manual topic-level flashcards, and append-only rated review history. On 2026-12-24, the full backend suite passed 141 tests with no failures. Next is Slice 4 (AI flashcard generation), followed by Slice 5 (UI/browser verification). RAG, embeddings, and pgvector remain Phase 7 work.
 
 ## Architecture sequence
 

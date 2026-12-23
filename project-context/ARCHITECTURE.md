@@ -32,14 +32,14 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Package | Responsibility | Main classes |
 |---|---|---|
-| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `SyllabusController` |
-| `service` | Authentication, authorization, topic/note business logic, JWT processing, PDF validation, page-aware extraction, persistence, and topic suggestion orchestration | `AuthService`, `TopicService`, `NoteService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusTopicSuggestionService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
-| `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository`, `SyllabusDocumentRepository` |
-| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `SyllabusDocument`, `SyllabusPage` |
-| `ai` | AI provider configuration, note/topic suggestion/OCR interfaces, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor` |
-| `dto` | API request, response, AI payload, and syllabus extraction/suggestion shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `RenameSubjectRequest`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants`, `SyllabusUploadResponse`, `SyllabusExtractionResponse`, `SyllabusPageResponse`, `SyllabusTopicSuggestionRequest`, `SyllabusTopicSuggestion`, `SyllabusTopicSuggestionResponse` |
+| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController` |
+| `service` | Authentication, authorization, topic/note/quiz/flashcard business logic, AI quiz orchestration, JWT processing, PDF validation, page-aware extraction, persistence, and topic suggestion orchestration | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusTopicSuggestionService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, `SyllabusDocumentRepository` |
+| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, `SyllabusDocument`, `SyllabusPage` |
+| `ai` | AI provider configuration, note/quiz/topic suggestion/OCR interfaces, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor` |
+| `dto` | API request, response, AI payload, and syllabus extraction/suggestion shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `RenameSubjectRequest`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants`, quiz and flashcard request/response DTOs, `GeneratedQuizPayload`, `QuizValidationConstants`, syllabus DTOs |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
-| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
+| `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `QuizNotFoundException`, `FlashcardNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
 
 ## Frontend architecture
 
@@ -81,7 +81,7 @@ All topic and note endpoints require `Authorization: Bearer <JWT>`.
 | PUT | `/api/topics/subjects/rename` | `currentSubject`, `newSubject` | List of all updated owned topics (`404` if missing, `409` if target exists) |
 | DELETE | `/api/topics/{id}` | None | 204 No Content |
 
-Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content, has no response body, and deletes owned child notes in the same `@Transactional` operation.
+Topic creation currently uses Spring's default 200 success response. Topic deletion explicitly returns 204 No Content, has no response body, and removes quiz children, flashcard reviews/cards, and notes before deleting the owned topic in the same `@Transactional` operation.
 
 ### Authenticated note endpoints
 
@@ -96,6 +96,48 @@ Topic creation currently uses Spring's default 200 success response. Topic delet
 
 Non-owned or missing topics return `TopicNotFoundException` (`404`); non-owned or missing notes return `NoteNotFoundException` (`404`).
 
+### Authenticated quiz endpoints (Phase 6 Slices 1–2)
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/topics/{topicId}/quizzes` | Create manual quiz (`201`) |
+| POST | `/api/topics/{topicId}/quizzes/generate` | Generate and save an AI quiz (`201`); uses latest owned note as context when available |
+| GET | `/api/topics/{topicId}/quizzes` | Owned quiz summaries with attempt count and latest score/date |
+| GET | `/api/quizzes/{quizId}` | Take view with prompt/options only; no correct index or explanation |
+| PUT | `/api/quizzes/{quizId}` | Replace quiz before first attempt; `409` after first attempt |
+| DELETE | `/api/quizzes/{quizId}` | Remove quiz and children (`204`) |
+| POST | `/api/quizzes/{quizId}/attempts` | Accept a complete answer set, score on backend, and return results |
+| GET | `/api/quizzes/{quizId}/attempts` | Owner's score history, newest first |
+
+All quiz queries are scoped by the authenticated email. A quiz contains 5–10
+questions, each with four options. Attempts require exactly one in-range option
+for every question. Correct answers and explanations appear after submission;
+the client never supplies the score. Quiz edits lock after the first attempt.
+
+AI quiz generation checks topic ownership, loads the newest owned note, and
+calls Gemini outside an open application database transaction. `QuizService`
+then starts a short transaction, rechecks the owned topic/source note, and
+saves the quiz and questions together. Invalid model output or a provider
+failure never reaches persistence. A nullable `quizzes.source_note_id` records
+the note used; deleting that note clears the reference but preserves the quiz.
+
+### Authenticated flashcard endpoints (Phase 6 Slice 3)
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/topics/{topicId}/flashcards` | Create manual card (`201`) |
+| GET | `/api/topics/{topicId}/flashcards` | List topic cards, newest first |
+| GET | `/api/flashcards/{flashcardId}` | Read one card |
+| PUT | `/api/flashcards/{flashcardId}` | Update front/back without changing review history |
+| DELETE | `/api/flashcards/{flashcardId}` | Delete reviews and card (`204`) |
+| POST | `/api/flashcards/{flashcardId}/reviews` | Append a rating: `AGAIN`, `HARD`, `GOOD`, or `EASY` (`201`) |
+| GET | `/api/flashcards/{flashcardId}/reviews` | List review history, newest first |
+
+Every card and review operation is scoped by the authenticated email. A review
+is a new row rather than an overwrite. Card deletion removes its reviews
+first. Topic deletion removes all its review rows and cards before deleting
+the topic in the existing transaction.
+
 ### Authenticated syllabus/PDF endpoints
 
 | Method | Path | Request | Response | Current behaviour |
@@ -103,15 +145,15 @@ Non-owned or missing topics return `TopicNotFoundException` (`404`); non-owned o
 | POST | `/api/syllabi/upload` | `multipart/form-data`, part `file` | File metadata | Validates a PDF signature and 10 MB limit; does not store the file |
 | POST | `/api/syllabi/extract` | `multipart/form-data`, part `file` | Page-aware extracted text | Validates the PDF, extracts text with PDFBox, applies Gemini Vision OCR fallback for low-text image pages, preserves page numbers, and applies page/text limits; does not store the result |
 
-Both endpoints are protected by the existing stateless JWT security configuration. Invalid files return `400`, oversized requests return `413`, and unreadable, password-protected, or textless PDFs (under 5 non-whitespace characters even after OCR) return `422`.
+Both endpoints are protected by the existing stateless JWT security configuration. Invalid files, including filenames longer than 255 characters, return `400`; oversized requests return `413`. PDFs that require a password, exceed the page/OCR/image safety limits, cannot be read, or remain textless (under 5 non-whitespace characters even after OCR) return `422`. PDFs that open without a password are accepted even when PDFBox reports encryption.
 
 | Method | Path | Request | Response | Current behaviour |
 |---|---|---|---|---|
 | POST | `/api/syllabi` | `multipart/form-data`, part `file` | Persisted document metadata and page text | Validates, extracts (with Gemini Vision OCR fallback when needed), and saves one owned document with all pages in one transaction (`201 Created`) |
 | GET | `/api/syllabi/{id}` | None | Owned document metadata and page text | Loads only the authenticated user's document (with `@EntityGraph` pages); missing or non-owned documents return `404` |
-| POST | `/api/syllabi/{id}/suggest-topics` | `{ "subject": "Java" }` | Temporary syllabus-level unit/practical suggestions with source page numbers | Verifies ownership, loads pages without keeping a DB transaction open during Gemini HTTP calls, skips blank pages, asks Gemini to choose one primary syllabus hierarchy and prefer its explicit entries over individual sub-concepts, merges duplicates, and returns validated temporary suggestions |
+| POST | `/api/syllabi/{id}/suggest-topics` | `{ "subject": "Java" }` | Temporary syllabus-level unit/practical suggestions with source page numbers | Verifies ownership, loads pages without keeping a DB transaction open during Gemini HTTP calls, skips blank pages and invalid individual suggestions, asks Gemini to choose one primary syllabus hierarchy, merges duplicates, and fails safely if no usable suggestions remain |
 
-The frontend saves selected suggestions through the existing `POST /api/topics` endpoint. The subject is current frontend workflow context; it is not stored as a column on `syllabus_documents`.
+The frontend saves selected suggestions through the existing `POST /api/topics` endpoint. If Gemini fails after upload, the browser keeps the owned document ID and subject in `sessionStorage` and retries the existing suggestion endpoint without uploading again. Clearing retry state does not delete the saved document or extracted text. The subject is current frontend workflow context; it is not stored as a column on `syllabus_documents`.
 
 ## Authentication and authorization flow
 
@@ -176,12 +218,62 @@ syllabus_pages
   page_number              not null
   text                     not null (TEXT)
 
+quizzes
+  id                       primary key
+  topic_id                 not null foreign key -> topic.id
+  user_id                  not null foreign key -> app_users.id
+  title                    not null (max 200)
+  source                   not null (`MANUAL` | `AI`)
+  source_note_id           nullable foreign key -> notes.id (AI context, if present)
+  created_at               not null timestamp
+  updated_at               not null timestamp
+
+quiz_questions
+  id                       primary key
+  quiz_id                  not null foreign key -> quizzes.id
+  position                 not null
+  prompt                   not null (max 500)
+  options_json             not null (four strings)
+  correct_option_index     not null (0–3)
+  explanation              nullable (max 1000)
+
+quiz_attempts
+  id                       primary key
+  quiz_id                  not null foreign key -> quizzes.id
+  user_id                  not null foreign key -> app_users.id
+  correct_count            not null
+  question_count           not null
+  submitted_at             not null timestamp
+
+quiz_attempt_answers
+  id                       primary key
+  attempt_id               not null foreign key -> quiz_attempts.id
+  question_id              not null foreign key -> quiz_questions.id
+  selected_option_index    not null (0–3)
+  correct                  not null boolean
+
+flashcards
+  id                       primary key
+  topic_id                 not null foreign key -> topic.id
+  user_id                  not null foreign key -> app_users.id
+  front                    not null (max 1000)
+  back                     not null (max 5000)
+  created_at               not null timestamp
+  updated_at               not null timestamp
+
+flashcard_reviews
+  id                       primary key
+  flashcard_id             not null foreign key -> flashcards.id
+  user_id                  not null foreign key -> app_users.id
+  rating                   not null enum string (AGAIN/HARD/GOOD/EASY)
+  reviewed_at              not null timestamp
+
 `SyllabusDocument` owns its `SyllabusPage` rows with cascade and orphan removal. Slice 3 persists extracted page text but does not store the original PDF binary.
 ```
 
-Relationships: one `AppUser` can own many `Topic` and `Note` records, and one `Topic` can have many `Note` records. Each `Topic` has a lazy `@ManyToOne` reference to one owner, and each `Note` has lazy `@ManyToOne` references to its `Topic` and owner `AppUser`. Deleting a `Topic` deletes its owned `Note` rows first inside a transaction.
+Relationships: one `AppUser` can own many `Topic`, `Note`, `Quiz`, `QuizAttempt`, `Flashcard`, and `FlashcardReview` records. A topic can have many notes, quizzes, and flashcards; a quiz has ordered questions and attempts; attempts have answer rows linked to quiz questions; a flashcard has review rows. Deleting a topic removes quiz answers, attempts, questions, and quizzes, flashcard reviews and cards, then notes, inside the existing topic-delete transaction.
 
-The current code has no `Subject` entity/table. Subject is stored as text on a topic. `NoteService` serializes the three list fields into `TEXT` columns using Spring Boot 4's Jackson 3 `tools.jackson.databind.ObjectMapper`.
+The current code has no `Subject` entity/table. Subject is stored as text on a topic. `NoteService` serializes the three list fields into `TEXT` columns using Spring Boot 4's Jackson 3 `tools.jackson.databind.ObjectMapper`. `QuizService` serializes four options per question as JSON text. `QuizGenerationService` makes owned topic/note reads, calls `QuizGenerator` without a transaction, then delegates persistence to a short transactional `QuizService` method.
 
 ## Data configuration
 
@@ -189,7 +281,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 It also configures `ai.gemini.*` (`gemini-3.5-flash-lite`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `1` max retry, `500ms` retry delay, `2048` base max output tokens with `4096` minimum for OCR/topic extraction, `thinkingLevel=minimal`) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
 
-Multipart uploads are limited to 10 MB. Syllabus extraction is limited to 100 pages and 200,000 extracted characters. Pages with fewer than `20` non-whitespace characters (`syllabus.ocr.min-page-text-characters=20`) and visual content trigger `GeminiPdfPageOcrExtractor` (PDFBox `PDFRenderer` at 110 DPI JPEG, up to 5 pages per batch, capped at `15` OCR pages via `syllabus.ocr.max-pages=15`); PDFs with fewer than 5 non-whitespace characters after extraction/OCR return `422`.
+Multipart uploads are limited to 10 MB. The 100-page limit is checked immediately after opening a PDF, before page text extraction; extracted text is limited to 200,000 characters. Pages with fewer than `20` non-whitespace characters (`syllabus.ocr.min-page-text-characters=20`) trigger `GeminiPdfPageOcrExtractor` (PDFBox `PDFRenderer` at 110 DPI JPEG, up to 5 pages per batch). More than `15` low-text pages are rejected rather than partially OCRed. Each page is capped at `12,000,000` rendered pixels via `syllabus.ocr.max-rendered-pixels`; an oversized page returns `422` before image rendering.
 
 Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database migration tool is configured.
 
@@ -203,14 +295,20 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 - `GlobalExceptionHandlerTest`: `409`, `401`, `400`, `413`, `422`, `404`, `502` (`"AI request failed, please try again"`), `503`, and `504` status mappings.
 - `AuthFlowIntegrationTest`: registration, login, safe response fields, and cross-user topic isolation through the Spring Security filter chain; its transaction is rolled back.
 - `NoteFlowIntegrationTest`: important topic creation, AI note generation (`201`, mocked `NoteGenerator`), owner-scoped note CRUD, `400` validation, `504`/`503`/`502` AI failure handling, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
-- `SyllabusUploadServiceTest`: valid PDF signature, empty file, invalid signature, and configured file-size limit.
-- `SyllabusExtractionServiceTest`: page/text limits, OCR fallback for low-text pages, near-empty rejection after OCR, and extraction response metadata.
-- `PdfBoxTextExtractorTest`: real PDFBox extraction with page-number preservation.
-- `GeminiPdfPageOcrExtractorTest`: mocked Gemini Vision (`MockRestServiceServer`) tests for rendered PDF page JPEG transcription and `429` rate-limit handling.
+- `QuizServiceTest`: owner-scoped manual quiz operations, safe take view, server scoring, complete/unique answer validation, edit locking after attempts, and child deletion order.
+- `QuizGenerationServiceTest`: note context selection, no-note topic-only fallback, owner check before Gemini, and no persistence after provider failure.
+- `GeminiQuizGeneratorTest`: Gemini structured JSON, prompt data delimiters, validation rejection, and empty API-key handling using mocked HTTP.
+- `QuizFlowIntegrationTest`: authenticated manual and AI quiz operations, note-linked quiz persistence, cross-user rejection before AI, preserving a generated quiz after its source note is deleted, scoring/history, edit lock, and topic-delete cleanup against PostgreSQL; its transaction is rolled back.
+- `FlashcardServiceTest`: owner checks, manual create/list/update, review creation/history, and review-before-card deletion.
+- `FlashcardFlowIntegrationTest`: authenticated card CRUD, review history after edits, cross-user `404` isolation, card-delete cleanup, and topic-delete cleanup against PostgreSQL; its transaction is rolled back.
+- `SyllabusUploadServiceTest`: valid PDF signature, empty file, invalid signature, configured file-size limit, and 255/256-character filename boundary.
+- `SyllabusExtractionServiceTest`: page/text limits, 15-page OCR boundary, rejection above the OCR page limit even when a cover page has text, near-empty rejection, and extraction metadata.
+- `PdfBoxTextExtractorTest`: real PDFBox extraction, early page-limit rejection, password-free encrypted PDF acceptance, and password-required PDF rejection.
+- `GeminiPdfPageOcrExtractorTest`: mocked Gemini Vision transcription, `429` handling, oversized render rejection, and encrypted-PDF handling.
 - `SyllabusControllerTest`: multipart upload, extraction, persistence, retrieval, topic suggestion response, and blank-subject validation contracts.
 - `SyllabusDocumentServiceTest`: owner-scoped document persistence, page mapping, missing-document handling, and no-save extraction failure behavior.
 - `SyllabusPersistenceFlowIntegrationTest`: authenticated persistence/retrieval and cross-user `404` isolation against PostgreSQL (present; requires the full PostgreSQL-backed Maven run).
-- `GeminiTopicSuggesterTest`: structured suggestion parsing, prompt/header behavior, retries, timeout/rate-limit handling, malformed output, blank-page skipping, same-batch and cross-batch duplicate merging, and invalid page reference rejection.
+- `GeminiTopicSuggesterTest`: structured suggestion parsing, prompt/header behavior, retries, timeout/rate-limit handling, malformed output, blank-page skipping, same-batch and cross-batch duplicate merging, invalid-item skipping, and all-invalid output rejection.
 - `SyllabusTopicSuggestionServiceTest`: owner check before Gemini, page mapping, subject normalization, and AI failure propagation.
 - `SyllabusTopicSuggestionFlowIntegrationTest`: real security-filter ownership check for suggestion requests with a mocked `TopicSuggester` (present; requires the PostgreSQL-backed Maven run).
 
@@ -218,4 +316,4 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 5 is completed: PDF upload validation, page-aware extraction with Gemini Vision OCR fallback for low-text image pages, document/page-text persistence, syllabus-level Gemini topic suggestions, and frontend human review are implemented. The owner reports that suggestions now match the intended unit/practical scope, tests pass, and PDF processing completes without the previous timeout. Quiz/progress, RAG embeddings and pgvector retrieval/chat, agent/planner, Moodle/calendar, observability, Docker/CI, caching, background jobs, horizontal scaling, and deployment remain planned roadmap modules. A permanent syllabus-to-subject relationship and RAG remain outside Phase 5.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction, bounded Gemini Vision OCR, document/page-text persistence, syllabus topic suggestions, user review, and retry from saved page text after Gemini failures. Phase 6 Slices 1–3 implement manual quizzes, backend-scored attempts, validated Gemini quiz generation, manual topic-level flashcards, and append-only review history. AI flashcard generation and all quiz/flashcard UI remain planned. Phase 7 RAG/embeddings/pgvector and later agent/planner, Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.

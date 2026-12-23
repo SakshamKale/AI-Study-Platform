@@ -20,6 +20,7 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
@@ -42,18 +43,23 @@ public class GeminiPdfPageOcrExtractor implements PdfPageOcrExtractor {
     private static final float RENDER_DPI = 110f;
     private static final int MAX_PAGES_PER_BATCH = 5;
     private static final int MIN_OCR_OUTPUT_TOKENS = 4096;
-
     private final AiProperties aiProperties;
     private final RestClient.Builder restClientBuilder;
     private final ObjectMapper objectMapper;
+    private final long maxRenderedPixels;
 
     public GeminiPdfPageOcrExtractor(
             AiProperties aiProperties,
             RestClient.Builder restClientBuilder,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${syllabus.ocr.max-rendered-pixels:12000000}") long maxRenderedPixels) {
+        if (maxRenderedPixels <= 0) {
+            throw new IllegalArgumentException("Maximum OCR image pixels must be positive");
+        }
         this.aiProperties = aiProperties;
         this.restClientBuilder = GeminiClientSupport.configureTimeouts(restClientBuilder, aiProperties);
         this.objectMapper = objectMapper;
+        this.maxRenderedPixels = maxRenderedPixels;
     }
 
     @Override
@@ -78,10 +84,6 @@ public class GeminiPdfPageOcrExtractor implements PdfPageOcrExtractor {
 
     private List<RenderedPage> renderPages(MultipartFile file, List<Integer> pageNumbers) {
         try (PDDocument document = Loader.loadPDF(file.getBytes())) {
-            if (document.isEncrypted()) {
-                throw new SyllabusExtractionException("Password-protected PDFs are not supported");
-            }
-
             PDFRenderer renderer = new PDFRenderer(document);
             List<RenderedPage> rendered = new ArrayList<>();
             for (Integer pageNumber : pageNumbers) {
@@ -92,6 +94,7 @@ public class GeminiPdfPageOcrExtractor implements PdfPageOcrExtractor {
                 if (!pageHasVisualContent(page)) {
                     continue;
                 }
+                ensurePageWithinRenderLimit(page);
                 BufferedImage image = renderer.renderImageWithDPI(pageNumber - 1, RENDER_DPI, ImageType.RGB);
                 rendered.add(new RenderedPage(pageNumber, toBase64Jpeg(image)));
             }
@@ -101,6 +104,16 @@ public class GeminiPdfPageOcrExtractor implements PdfPageOcrExtractor {
         } catch (IOException exception) {
             throw new SyllabusExtractionException(
                     "The PDF could not be read or is password protected", exception);
+        }
+    }
+
+    private void ensurePageWithinRenderLimit(PDPage page) {
+        double scale = RENDER_DPI / 72.0 * page.getUserUnit();
+        double widthPixels = Math.ceil(page.getCropBox().getWidth() * scale);
+        double heightPixels = Math.ceil(page.getCropBox().getHeight() * scale);
+        if (widthPixels * heightPixels > maxRenderedPixels) {
+            throw new SyllabusExtractionException(
+                    "A scanned PDF page is too large to process safely. Reduce the page size and try again.");
         }
     }
 

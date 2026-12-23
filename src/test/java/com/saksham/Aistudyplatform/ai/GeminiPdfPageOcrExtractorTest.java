@@ -18,7 +18,11 @@ import java.util.List;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -28,6 +32,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import com.saksham.Aistudyplatform.exception.AiRateLimitException;
+import com.saksham.Aistudyplatform.exception.SyllabusExtractionException;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -77,6 +82,44 @@ class GeminiPdfPageOcrExtractorTest {
         context.server.verify();
     }
 
+    @Test
+    void rejectsOversizedRenderedPageBeforeAllocatingImage() throws Exception {
+        TestContext context = testContext(0, 1000);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "large-page.pdf", "application/pdf", oversizedPagePdfBytes());
+
+        assertThrows(SyllabusExtractionException.class,
+                () -> context.extractor.extractText(file, List.of(1)));
+        context.server.verify();
+    }
+
+    @Test
+    void allowsEncryptedPdfThatOpensWithoutPasswordForOcr() throws Exception {
+        TestContext context = testContext(0);
+        context.server.expect(requestTo(GENERATION_URL))
+                .andRespond(withSuccess(
+                        geminiResponse("[{\"pageNumber\":1,\"text\":\"Unit 1 Java\"}]"),
+                        MediaType.APPLICATION_JSON));
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "restricted-scan.pdf", "application/pdf", encryptedPdfBytes(""));
+
+        var pages = context.extractor.extractText(file, List.of(1));
+
+        assertEquals("Unit 1 Java", pages.get(0).getText());
+        context.server.verify();
+    }
+
+    @Test
+    void rejectsPasswordRequiredPdfBeforeOcrRequest() throws Exception {
+        TestContext context = testContext(0);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "protected-scan.pdf", "application/pdf", encryptedPdfBytes("user-secret"));
+
+        assertThrows(SyllabusExtractionException.class,
+                () -> context.extractor.extractText(file, List.of(1)));
+        context.server.verify();
+    }
+
     private byte[] scannedPdfBytes() throws IOException {
         BufferedImage image = new BufferedImage(100, 100, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
@@ -99,7 +142,39 @@ class GeminiPdfPageOcrExtractorTest {
         }
     }
 
+    private byte[] oversizedPagePdfBytes() throws IOException {
+        try (PDDocument document = new PDDocument();
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(new PDRectangle(10000, 10000));
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.moveTo(100, 100);
+                content.lineTo(200, 200);
+                content.stroke();
+            }
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
+    private byte[] encryptedPdfBytes(String userPassword) throws IOException {
+        try (PDDocument document = Loader.loadPDF(scannedPdfBytes());
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            AccessPermission permission = new AccessPermission();
+            permission.setCanPrint(false);
+            StandardProtectionPolicy policy = new StandardProtectionPolicy("owner-secret", userPassword, permission);
+            policy.setEncryptionKeyLength(128);
+            document.protect(policy);
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
     private TestContext testContext(int maxRetries) {
+        return testContext(maxRetries, 12_000_000L);
+    }
+
+    private TestContext testContext(int maxRetries, long maxRenderedPixels) {
         AiProperties properties = new AiProperties();
         properties.setApiKey(API_KEY);
         properties.setBaseUrl(BASE_URL);
@@ -113,7 +188,7 @@ class GeminiPdfPageOcrExtractorTest {
 
         RestClient.Builder builder = RestClient.builder();
         GeminiPdfPageOcrExtractor extractor = new GeminiPdfPageOcrExtractor(
-                properties, builder, objectMapper);
+                properties, builder, objectMapper, maxRenderedPixels);
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         return new TestContext(extractor, server);
     }

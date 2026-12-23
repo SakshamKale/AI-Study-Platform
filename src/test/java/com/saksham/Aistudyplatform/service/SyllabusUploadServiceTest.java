@@ -68,4 +68,23 @@ class SyllabusUploadServiceTest {
         assertThrows(InvalidSyllabusFileException.class,
                 () -> syllabusUploadService.validate(file));
     }
+
+    @Test
+    void acceptsFilenameAtDatabaseColumnLimit() {
+        String fileName = "a".repeat(251) + ".pdf";
+        MockMultipartFile file = new MockMultipartFile(
+                "file", fileName, "application/pdf", "%PDF-1.7".getBytes());
+
+        assertEquals(fileName, syllabusUploadService.validate(file).getFileName());
+    }
+
+    @Test
+    void rejectsFilenameLongerThanDatabaseColumnLimit() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "a".repeat(252) + ".pdf", "application/pdf", "%PDF-1.7".getBytes());
+
+        var exception = assertThrows(InvalidSyllabusFileException.class,
+                () -> syllabusUploadService.validate(file));
+        assertEquals("The PDF filename must be 255 characters or fewer", exception.getMessage());
+    }
 }

@@ -17,6 +17,7 @@ public class SyllabusUploadService {
 
     private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final String PDF_CONTENT_TYPE = "application/pdf";
+    private static final int MAX_FILE_NAME_CHARACTERS = 255;
 
     private final long maxFileSizeBytes;
 
@@ -65,6 +66,11 @@ public class SyllabusUploadService {
 
         String normalized = originalFileName.replace('\\', '/');
         int lastSlash = normalized.lastIndexOf('/');
-        return normalized.substring(lastSlash + 1);
+        String safeFileName = normalized.substring(lastSlash + 1);
+        if (safeFileName.codePointCount(0, safeFileName.length()) > MAX_FILE_NAME_CHARACTERS) {
+            throw new InvalidSyllabusFileException(
+                    "The PDF filename must be " + MAX_FILE_NAME_CHARACTERS + " characters or fewer");
+        }
+        return safeFileName;
     }
 }

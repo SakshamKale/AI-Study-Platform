@@ -47,7 +47,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("java.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(file)).thenReturn(List.of(
+        when(pdfTextExtractor.extract(file, 2)).thenReturn(List.of(
                 new SyllabusPageResponse(1, "Classes"),
                 new SyllabusPageResponse(2, "Inheritance")));
 
@@ -65,7 +65,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("scan.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(file)).thenReturn(List.of(
+        when(pdfTextExtractor.extract(file, 2)).thenReturn(List.of(
                 new SyllabusPageResponse(1, "")));
 
         assertThrows(SyllabusExtractionException.class,
@@ -77,7 +77,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("large.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(file)).thenReturn(List.of(
+        when(pdfTextExtractor.extract(file, 2)).thenReturn(List.of(
                 new SyllabusPageResponse(1, "Page one"),
                 new SyllabusPageResponse(2, "Page two"),
                 new SyllabusPageResponse(3, "Page three")));
@@ -91,7 +91,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("large-text.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(any())).thenReturn(List.of(
+        when(pdfTextExtractor.extract(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of(
                 new SyllabusPageResponse(1, "This text is longer than the configured limit")));
 
         SyllabusExtractionService limitedService = new SyllabusExtractionService(
@@ -109,7 +109,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("scan.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(file)).thenReturn(List.of(
+        when(pdfTextExtractor.extract(file, 5)).thenReturn(List.of(
                 new SyllabusPageResponse(1, ".")));
         when(pdfPageOcrExtractor.extractText(file, List.of(1))).thenReturn(List.of());
 
@@ -131,7 +131,7 @@ class SyllabusExtractionServiceTest {
         MockMultipartFile file = pdfFile();
         when(syllabusUploadService.validate(file))
                 .thenReturn(new SyllabusUploadResponse("scan.pdf", "application/pdf", 8, true));
-        when(pdfTextExtractor.extract(file)).thenReturn(List.of(
+        when(pdfTextExtractor.extract(file, 5)).thenReturn(List.of(
                 new SyllabusPageResponse(1, "."),
                 new SyllabusPageResponse(2, "")));
         when(pdfPageOcrExtractor.extractText(file, List.of(1, 2))).thenReturn(List.of(
@@ -152,6 +152,51 @@ class SyllabusExtractionServiceTest {
         assertEquals(2, response.getPageCount());
         assertEquals("Unit 1 Java Basics", response.getPages().get(0).getText());
         assertEquals("Unit 2 Collections", response.getPages().get(1).getText());
+    }
+
+    @Test
+    void rejectsMoreThanFifteenLowTextPagesEvenWhenCoverHasReadableText() {
+        MockMultipartFile file = pdfFile();
+        when(syllabusUploadService.validate(file))
+                .thenReturn(new SyllabusUploadResponse("mixed.pdf", "application/pdf", 8, true));
+        List<SyllabusPageResponse> pages = new java.util.ArrayList<>();
+        pages.add(new SyllabusPageResponse(1, "Readable cover page with more than twenty characters"));
+        for (int page = 2; page <= 17; page++) {
+            pages.add(new SyllabusPageResponse(page, ""));
+        }
+        when(pdfTextExtractor.extract(file, 20)).thenReturn(pages);
+
+        SyllabusExtractionService limitedOcrService = new SyllabusExtractionService(
+                syllabusUploadService, pdfTextExtractor, pdfPageOcrExtractor, 20, 1000, 20, 15);
+
+        assertThrows(SyllabusExtractionException.class, () -> limitedOcrService.extract(file));
+        org.mockito.Mockito.verifyNoInteractions(pdfPageOcrExtractor);
+    }
+
+    @Test
+    void sendsAllFifteenLowTextPagesToOcrAtTheLimit() {
+        MockMultipartFile file = pdfFile();
+        when(syllabusUploadService.validate(file))
+                .thenReturn(new SyllabusUploadResponse("scan.pdf", "application/pdf", 8, true));
+        List<SyllabusPageResponse> pages = new java.util.ArrayList<>();
+        for (int page = 1; page <= 15; page++) {
+            pages.add(new SyllabusPageResponse(page, ""));
+        }
+        List<SyllabusPageResponse> ocrPages = new java.util.ArrayList<>();
+        for (int page = 1; page <= 15; page++) {
+            ocrPages.add(new SyllabusPageResponse(page, "Unit " + page + " syllabus topics"));
+        }
+        when(pdfTextExtractor.extract(file, 20)).thenReturn(pages);
+        when(pdfPageOcrExtractor.extractText(file, java.util.stream.IntStream.rangeClosed(1, 15)
+                .boxed().toList())).thenReturn(ocrPages);
+
+        SyllabusExtractionService limitedOcrService = new SyllabusExtractionService(
+                syllabusUploadService, pdfTextExtractor, pdfPageOcrExtractor, 20, 1000, 20, 15);
+
+        var response = limitedOcrService.extract(file);
+
+        assertEquals(15, response.getPages().size());
+        assertEquals("Unit 15 syllabus topics", response.getPages().get(14).getText());
     }
 
     private MockMultipartFile pdfFile() {

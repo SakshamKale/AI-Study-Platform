@@ -23,14 +23,20 @@ public class TopicService {
     private final TopicRepository topicRepository;
     private final AppUserRepository appUserRepository;
     private final NoteRepository noteRepository;
+    private final QuizService quizService;
+    private final FlashcardService flashcardService;
 
     public TopicService(
             TopicRepository topicRepository,
             AppUserRepository appUserRepository,
-            NoteRepository noteRepository) {
+            NoteRepository noteRepository,
+            QuizService quizService,
+            FlashcardService flashcardService) {
         this.topicRepository = topicRepository;
         this.appUserRepository = appUserRepository;
         this.noteRepository = noteRepository;
+        this.quizService = quizService;
+        this.flashcardService = flashcardService;
     }
 
     public TopicResponse createTopic(TopicRequest request) {
@@ -133,6 +139,10 @@ public class TopicService {
     Topic topic = topicRepository.findByIdAndUserEmail(id, email)
             .orElseThrow(() -> new TopicNotFoundException(id));
 
+    for (var quiz : quizService.quizzesForTopicCleanup(id, email)) {
+        quizService.deleteQuizChildren(quiz.getId(), email);
+    }
+    flashcardService.deleteFlashcardsForTopic(id, email);
     noteRepository.deleteByTopicIdAndUserEmail(id, email);
     topicRepository.delete(topic);
 }

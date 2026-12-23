@@ -13,5 +13,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 
     Optional<Note> findByIdAndUserEmail(Long id, String email);
 
+    Optional<Note> findFirstByTopicIdAndUserEmailOrderByUpdatedAtDesc(Long topicId, String email);
+
     void deleteByTopicIdAndUserEmail(Long topicId, String email);
 }

@@ -74,6 +74,26 @@ public ResponseEntity<String> handleValidationErrors(
                 .body(ex.getMessage());
     }
 
+    @ExceptionHandler(QuizNotFoundException.class)
+    public ResponseEntity<String> handleQuizNotFound(QuizNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+
+    @ExceptionHandler(FlashcardNotFoundException.class)
+    public ResponseEntity<String> handleFlashcardNotFound(FlashcardNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+
+    @ExceptionHandler(QuizLockedException.class)
+    public ResponseEntity<String> handleQuizLocked(QuizLockedException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidQuizAttemptException.class)
+    public ResponseEntity<String> handleInvalidQuizAttempt(InvalidQuizAttemptException ex) {
+        return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
     @ExceptionHandler(InvalidSyllabusFileException.class)
     public ResponseEntity<String> handleInvalidSyllabusFile(InvalidSyllabusFileException ex) {
         return ResponseEntity

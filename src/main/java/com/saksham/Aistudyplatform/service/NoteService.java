@@ -16,6 +16,7 @@ import com.saksham.Aistudyplatform.entity.Topic;
 import com.saksham.Aistudyplatform.exception.NoteNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
+import com.saksham.Aistudyplatform.repository.QuizRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 
 import tools.jackson.core.JacksonException;
@@ -29,16 +30,19 @@ public class NoteService {
     private final NoteRepository noteRepository;
     private final ObjectMapper objectMapper;
     private final NoteGenerator noteGenerator;
+    private final QuizRepository quizRepository;
 
     public NoteService(
             TopicRepository topicRepository,
             NoteRepository noteRepository,
             ObjectMapper objectMapper,
-            NoteGenerator noteGenerator) {
+            NoteGenerator noteGenerator,
+            QuizRepository quizRepository) {
         this.topicRepository = topicRepository;
         this.noteRepository = noteRepository;
         this.objectMapper = objectMapper;
         this.noteGenerator = noteGenerator;
+        this.quizRepository = quizRepository;
     }
 
     @Transactional
@@ -95,7 +99,9 @@ public class NoteService {
 
     @Transactional
     public void deleteNote(Long noteId) {
-        noteRepository.delete(findOwnedNote(noteId, authenticatedEmail()));
+        Note note = findOwnedNote(noteId, authenticatedEmail());
+        quizRepository.clearSourceNoteReference(noteId);
+        noteRepository.delete(note);
     }
 
     private String authenticatedEmail() {

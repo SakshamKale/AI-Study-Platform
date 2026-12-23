@@ -8,5 +8,5 @@ import com.saksham.Aistudyplatform.dto.SyllabusPageResponse;
 
 public interface PdfTextExtractor {
 
-    List<SyllabusPageResponse> extract(MultipartFile file);
+    List<SyllabusPageResponse> extract(MultipartFile file, int maxPages);
 }

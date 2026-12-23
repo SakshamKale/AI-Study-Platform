@@ -205,21 +205,26 @@ public class GeminiTopicSuggester implements TopicSuggester {
         List<SyllabusTopicSuggestion> validated = new ArrayList<>();
         for (SyllabusTopicSuggestion suggestion : suggestions) {
             if (suggestion == null) {
-                throw new AiGenerationException("AI service returned an invalid topic suggestion");
+                continue;
             }
-            if (suggestion.getPageNumbers() != null) {
-                List<Integer> validPages = suggestion.getPageNumbers().stream()
+            if (suggestion.getTopic() != null) {
+                suggestion.setTopic(suggestion.getTopic().trim());
+            }
+            List<Integer> validPages = suggestion.getPageNumbers() == null
+                    ? List.of()
+                    : suggestion.getPageNumbers().stream()
                         .filter(availablePages::contains)
                         .distinct()
                         .toList();
-                suggestion.setPageNumbers(validPages);
-            }
+            suggestion.setPageNumbers(validPages);
             Set<ConstraintViolation<SyllabusTopicSuggestion>> violations = validator.validate(suggestion);
             if (!violations.isEmpty()) {
-                throw new AiGenerationException("AI service returned an invalid topic suggestion");
+                continue;
             }
-            suggestion.setTopic(suggestion.getTopic().trim());
             validated.add(suggestion);
+        }
+        if (!allowEmpty && validated.isEmpty()) {
+            throw new AiGenerationException("AI service returned no usable topic suggestions");
         }
         return mergeSuggestions(validated);
     }

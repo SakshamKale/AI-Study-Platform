@@ -22,11 +22,14 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## AI Study Platform frontend
 
-- Register and log in to an account.
-- Create, read, update, and delete the logged-in user's topics.
-- The JWT lives in `sessionStorage` for the current browser tab.
+- Register and log in; the JWT is kept in `sessionStorage` for the current browser tab.
+- Manage topics grouped by subject, including subject rename and topic importance.
+- Generate, view, edit, and delete structured study notes, including Gemini-generated notes.
+- Upload a syllabus PDF, review Gemini's unit/practical topic suggestions, and approve topics to save them. If suggestion generation fails after upload, retry using the saved document without uploading again; the retry state lasts for the browser tab session.
 - Start the Spring Boot backend on port `8080`, then run `npm run dev` here and open `http://localhost:3000`.
-- `/backend-api/*` is forwarded by Next.js to `http://localhost:8080/api/*`, avoiding a local CORS issue.
+- `/backend-api/*` is forwarded by Next.js to `http://localhost:8080/api/*` for local development.
+
+Frontend checks currently available are `npm run lint` and `npm run build`. There is no automated frontend test suite yet. See `../project-context/CURRENT_STATUS.md` for current phase status and known verification gaps.
 
 For production, we will replace browser-accessible token storage with secure HttpOnly cookies and CSRF protection.
 

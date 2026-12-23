@@ -33,6 +33,7 @@ import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
+import com.saksham.Aistudyplatform.repository.QuizRepository;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,6 +51,9 @@ class NoteServiceTest {
     @Mock
     private NoteGenerator noteGenerator;
 
+    @Mock
+    private QuizRepository quizRepository;
+
     private NoteService noteService;
     private AppUser user;
     private Topic topic;
@@ -59,7 +63,7 @@ class NoteServiceTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(USER_EMAIL, null, List.of())
         );
-        noteService = new NoteService(topicRepository, noteRepository, new JsonMapper(), noteGenerator);
+        noteService = new NoteService(topicRepository, noteRepository, new JsonMapper(), noteGenerator, quizRepository);
         user = new AppUser("Student", USER_EMAIL, "encoded-password");
         topic = new Topic();
         topic.setUser(user);
@@ -88,6 +92,19 @@ class NoteServiceTest {
         verify(noteRepository).save(noteCaptor.capture());
         assertEquals(user, noteCaptor.getValue().getUser());
         assertEquals(topic, noteCaptor.getValue().getTopic());
+    }
+
+    @Test
+    void deletingNoteClearsQuizSourceLinkBeforeDeletingNote() {
+        Note note = new Note();
+        note.setTopic(topic);
+        when(noteRepository.findByIdAndUserEmail(7L, USER_EMAIL)).thenReturn(Optional.of(note));
+
+        noteService.deleteNote(7L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(quizRepository, noteRepository);
+        order.verify(quizRepository).clearSourceNoteReference(7L);
+        order.verify(noteRepository).delete(note);
     }
 
     @Test

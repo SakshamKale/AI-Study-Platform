@@ -394,4 +394,4 @@ The code currently contains the following Phase 2 implementation:
 - Safe registration responses that omit the password hash.
 - Specific registration and login error responses.
 
-The current automated suite and local failure-response checks pass. Before marking Phase 2 complete, review and explain the authentication and ownership flow, then create the planned Git commit. The implementation has not been committed as part of this work.
+Phase 2 is complete: registration, login, password hashing, JWT authentication, and owner-scoped topic access are implemented and tested. Later phases extend the same authenticated API with notes and syllabus workflows. For the current repository status and latest test evidence, see `../project-context/CURRENT_STATUS.md`.

@@ -17,10 +17,11 @@ import com.saksham.Aistudyplatform.exception.SyllabusExtractionException;
 public class PdfBoxTextExtractor implements PdfTextExtractor {
 
     @Override
-    public List<SyllabusPageResponse> extract(MultipartFile file) {
+    public List<SyllabusPageResponse> extract(MultipartFile file, int maxPages) {
         try (PDDocument document = Loader.loadPDF(file.getBytes())) {
-            if (document.isEncrypted()) {
-                throw new SyllabusExtractionException("Password-protected PDFs are not supported");
+            if (document.getNumberOfPages() > maxPages) {
+                throw new SyllabusExtractionException(
+                        "The PDF has too many pages. Maximum allowed is " + maxPages);
             }
 
             PDFTextStripper textStripper = new PDFTextStripper();
