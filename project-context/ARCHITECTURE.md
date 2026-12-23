@@ -33,10 +33,10 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | Package | Responsibility | Main classes |
 |---|---|---|
 | `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController` |
-| `service` | Authentication, authorization, topic/note/quiz/flashcard business logic, AI quiz orchestration, JWT processing, PDF validation, page-aware extraction, persistence, and topic suggestion orchestration | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusTopicSuggestionService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `service` | Authentication, authorization, topic/note/quiz/flashcard business logic, AI quiz/flashcard orchestration, JWT processing, PDF validation, page-aware extraction, persistence, and topic suggestion orchestration | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusTopicSuggestionService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
 | `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, `SyllabusDocumentRepository` |
 | `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, `SyllabusDocument`, `SyllabusPage` |
-| `ai` | AI provider configuration, note/quiz/topic suggestion/OCR interfaces, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor` |
+| `ai` | AI provider configuration, note/quiz/flashcard/topic suggestion/OCR interfaces, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `FlashcardGenerator`, `GeminiFlashcardGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor` |
 | `dto` | API request, response, AI payload, and syllabus extraction/suggestion shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `RenameSubjectRequest`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants`, quiz and flashcard request/response DTOs, `GeneratedQuizPayload`, `QuizValidationConstants`, syllabus DTOs |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
 | `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `QuizNotFoundException`, `FlashcardNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
@@ -52,8 +52,10 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), syllabus PDF upload with inline alerts and AI topic-suggestion review, inline topic edit, and topic actions menu |
 | `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
 | `frontend/app/topics/[id]/page.tsx` | Server route wrapper for an individual topic |
-| `frontend/components/TopicDetailClient.tsx` | Client-side topic, importance, AI generation, note display/edit/delete, subject back-link, and topic deletion interactions |
-| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, and syllabus upload/topic suggestions |
+| `frontend/components/TopicDetailClient.tsx` | Client-side topic and importance controls, Notes/Quizzes/Flashcards tabs, subject back-link, and topic deletion interactions |
+| `frontend/components/QuizPanel.tsx` | Manual and AI quiz creation, taking/scoring, editing before the first attempt, deletion, and attempt history |
+| `frontend/components/FlashcardPanel.tsx` | Manual and AI flashcards, answer reveal, review ratings, edit/delete, and review history |
+| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, quizzes, flashcards, and syllabus workflows |
 | `frontend/lib/session.ts` | `sessionStorage` token and name helpers |
 | `frontend/next.config.ts` | Local API rewrite rule |
 
@@ -96,7 +98,7 @@ Topic creation currently uses Spring's default 200 success response. Topic delet
 
 Non-owned or missing topics return `TopicNotFoundException` (`404`); non-owned or missing notes return `NoteNotFoundException` (`404`).
 
-### Authenticated quiz endpoints (Phase 6 Slices 1–2)
+### Authenticated quiz endpoints (Phase 6)
 
 | Method | Path | Behavior |
 |---|---|---|
@@ -121,11 +123,12 @@ saves the quiz and questions together. Invalid model output or a provider
 failure never reaches persistence. A nullable `quizzes.source_note_id` records
 the note used; deleting that note clears the reference but preserves the quiz.
 
-### Authenticated flashcard endpoints (Phase 6 Slice 3)
+### Authenticated flashcard endpoints (Phase 6)
 
 | Method | Path | Behavior |
 |---|---|---|
 | POST | `/api/topics/{topicId}/flashcards` | Create manual card (`201`) |
+| POST | `/api/topics/{topicId}/flashcards/generate` | Generate and save 5–10 AI cards using the newest saved note when available; otherwise use the topic and subject (`201`) |
 | GET | `/api/topics/{topicId}/flashcards` | List topic cards, newest first |
 | GET | `/api/flashcards/{flashcardId}` | Read one card |
 | PUT | `/api/flashcards/{flashcardId}` | Update front/back without changing review history |
@@ -137,6 +140,20 @@ Every card and review operation is scoped by the authenticated email. A review
 is a new row rather than an overwrite. Card deletion removes its reviews
 first. Topic deletion removes all its review rows and cards before deleting
 the topic in the existing transaction.
+
+AI flashcard generation checks topic ownership before calling Gemini. It uses
+the newest owner-owned saved note as study context when available; without a
+note, the topic and subject are used. Gemini output is validated before saving.
+The model call runs outside a database transaction; saving the generated list
+uses a short transaction and rechecks topic ownership. Generated and manual
+cards share the same topic-level list and `flashcards` schema; there is no
+source column distinguishing how a card was created.
+
+The topic page presents three tabs. The Quiz tab supports manual/AI creation,
+taking, backend-scored results, attempt history, editing before the first
+attempt, and deletion. The Flashcards tab supports manual/AI creation, reveal,
+ratings, and review history. Quiz take responses omit correct answers, so the
+edit form asks the owner to choose the correct option again for each question.
 
 ### Authenticated syllabus/PDF endpoints
 
@@ -299,8 +316,10 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 - `QuizGenerationServiceTest`: note context selection, no-note topic-only fallback, owner check before Gemini, and no persistence after provider failure.
 - `GeminiQuizGeneratorTest`: Gemini structured JSON, prompt data delimiters, validation rejection, and empty API-key handling using mocked HTTP.
 - `QuizFlowIntegrationTest`: authenticated manual and AI quiz operations, note-linked quiz persistence, cross-user rejection before AI, preserving a generated quiz after its source note is deleted, scoring/history, edit lock, and topic-delete cleanup against PostgreSQL; its transaction is rolled back.
-- `FlashcardServiceTest`: owner checks, manual create/list/update, review creation/history, and review-before-card deletion.
-- `FlashcardFlowIntegrationTest`: authenticated card CRUD, review history after edits, cross-user `404` isolation, card-delete cleanup, and topic-delete cleanup against PostgreSQL; its transaction is rolled back.
+- `FlashcardServiceTest`: owner checks, manual/generated save, list/update, review creation/history, and review-before-card deletion.
+- `FlashcardGenerationServiceTest`: newest-note context, no-note topic/subject fallback, owner check before AI, and no persistence after provider failure.
+- `GeminiFlashcardGeneratorTest`: structured Gemini payload, prompt delimiters, Bean Validation failure, and blank-key behavior using mocked HTTP.
+- `FlashcardFlowIntegrationTest`: authenticated manual and generated card workflows, review history after edits, cross-user `404` isolation, provider-failure no-save behavior, card-delete cleanup, and topic-delete cleanup against PostgreSQL; its transaction is rolled back.
 - `SyllabusUploadServiceTest`: valid PDF signature, empty file, invalid signature, configured file-size limit, and 255/256-character filename boundary.
 - `SyllabusExtractionServiceTest`: page/text limits, 15-page OCR boundary, rejection above the OCR page limit even when a cover page has text, near-empty rejection, and extraction metadata.
 - `PdfBoxTextExtractorTest`: real PDFBox extraction, early page-limit rejection, password-free encrypted PDF acceptance, and password-required PDF rejection.
@@ -316,4 +335,4 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction, bounded Gemini Vision OCR, document/page-text persistence, syllabus topic suggestions, user review, and retry from saved page text after Gemini failures. Phase 6 Slices 1–3 implement manual quizzes, backend-scored attempts, validated Gemini quiz generation, manual topic-level flashcards, and append-only review history. AI flashcard generation and all quiz/flashcard UI remain planned. Phase 7 RAG/embeddings/pgvector and later agent/planner, Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction, bounded Gemini Vision OCR, document/page-text persistence, syllabus topic suggestions, user review, and retry from saved page text after Gemini failures. Phase 6 feature slices 1–5 implement manual and AI quizzes/flashcards, backend scoring and review history, and the topic-page UI. Its automated backend and frontend checks pass; manual browser verification and a clean commit remain. Phase 7 RAG/embeddings/pgvector and later agent/planner, Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.

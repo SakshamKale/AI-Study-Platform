@@ -14,8 +14,8 @@ JWT ownership model.
 | 1 | Manual quizzes, server scoring, attempt history, topic-delete cleanup | Implemented; targeted tests pass |
 | 2 | Gemini quiz generation and validation | Implemented; focused and full backend tests pass |
 | 3 | Manual topic-level flashcards and review history | Implemented; focused tests pass |
-| 4 | AI flashcard generation | Planned |
-| 5 | Topic page UI and phase documentation/browser verification | Planned |
+| 4 | AI flashcard generation | Implemented; focused and full backend tests pass |
+| 5 | Topic page UI | Implemented; frontend lint/build pass; manual browser verification pending |
 
 ## Slice 1: Manual quizzes
 
@@ -174,8 +174,77 @@ cross-user `404` responses, direct card deletion, and topic deletion cleanup.
 .\mvnw.cmd '-Dtest=FlashcardServiceTest,FlashcardFlowIntegrationTest,TopicServiceTest,GlobalExceptionHandlerTest' test
 ```
 
-## Remaining Phase 6 work
+## Slice 4: AI flashcard generation
 
-AI flashcard generation, topic-page UI, and browser verification remain. The
-next planned task is Slice 4 (AI flashcard generation). Phase 6 is not complete
-until all slices, relevant browser checks, and documentation are finished.
+### Endpoint and generation behavior
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/topics/{topicId}/flashcards/generate` | Generate and save 5–10 flashcards (`201 Created`) |
+
+The service checks that the topic belongs to the authenticated user before
+calling Gemini. It uses the newest saved note for that topic as study context
+when available. If there is no saved note, Gemini receives the subject and
+topic. Gemini output is parsed into a structured payload and validated before
+the service saves the cards. Generated cards are appended to the same topic
+list as manually authored cards. `flashcards` has no source column.
+
+### Request and transaction flow
+
+```text
+Browser sends POST + JWT
+  -> FlashcardController calls FlashcardGenerationService
+  -> service checks topic ownership and reads newest owned note if present
+  -> GeminiFlashcardGenerator requests and validates 5–10 front/back cards
+  -> FlashcardService opens a short transaction and rechecks ownership
+  -> all generated cards are saved to the topic's flashcards list
+  -> response returns the created cards
+```
+
+The Gemini call runs outside the database transaction, so provider latency does
+not hold a database connection in a transaction. A missing/non-owned topic
+fails before the model call; a Gemini error does not save partial cards.
+
+### Verification
+
+On 2026-12-24, the focused command passed **45 tests** and the complete backend
+suite passed **149 tests**, both with 0 failures, 0 errors, and 0 skipped. The
+full suite used JDK 23 and local PostgreSQL. Coverage includes structured
+flashcard parsing and validation, newest-note context, topic-only fallback,
+ownership checks before Gemini, no persistence after AI failure, and the
+authenticated generate endpoint.
+
+## Slice 5: Topic page UI
+
+The existing topic detail page now has three tabs: **Notes**, **Quizzes**, and
+**Flashcards**. The existing note interactions remain in Notes.
+
+The Quizzes tab supports manual quiz creation (5–10 questions, four options
+each), Gemini generation, taking a quiz, backend-scored results, attempt
+history, deletion, and editing before the first attempt. Because the quiz read
+response intentionally omits correct answers, editing asks the user to select
+the correct option again for every question.
+
+The Flashcards tab supports manual and Gemini-generated cards, showing and
+hiding each answer, `AGAIN`/`HARD`/`GOOD`/`EASY` ratings, editing/deletion, and
+review history. Topic deletion confirmation tells the user it also deletes
+notes, quizzes, flashcards, and their history.
+
+The frontend calls the existing owner-protected endpoints through the Next.js
+`/backend-api` proxy. This slice does not add API endpoints, tables, or schema
+columns.
+
+### Automated verification and remaining browser checks
+
+On 2026-12-24, `npm run lint` and `npm run build` both passed. No automated
+frontend test suite exists. Manual browser verification remains to be done for
+both tabs, including create/generate, quiz submission and attempt history,
+flashcard rating and review history, edit/delete behavior, and visible failure
+states.
+
+## Phase 6 completion status
+
+All five feature slices are implemented. Automated backend tests and frontend
+lint/build pass. Phase 6 is not yet marked complete because manual browser
+verification and a clean Git commit remain. The project owner should verify the
+flows in the local browser before the phase is closed.

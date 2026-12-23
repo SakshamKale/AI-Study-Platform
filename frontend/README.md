@@ -25,6 +25,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 - Register and log in; the JWT is kept in `sessionStorage` for the current browser tab.
 - Manage topics grouped by subject, including subject rename and topic importance.
 - Generate, view, edit, and delete structured study notes, including Gemini-generated notes.
+- Use the topic page's Notes, Quizzes, and Flashcards tabs. Create or generate quizzes and cards, take quizzes with server-scored results and attempt history, and rate flashcard reviews with review history.
 - Upload a syllabus PDF, review Gemini's unit/practical topic suggestions, and approve topics to save them. If suggestion generation fails after upload, retry using the saved document without uploading again; the retry state lasts for the browser tab session.
 - Start the Spring Boot backend on port `8080`, then run `npm run dev` here and open `http://localhost:3000`.
 - `/backend-api/*` is forwarded by Next.js to `http://localhost:8080/api/*` for local development.

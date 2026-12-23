@@ -2,15 +2,15 @@
 
 ## Repository state
 
-- Branch: `main`.
+- Branch: `main` (as previously recorded; verify with Git before committing).
 - Phase 5 was committed on `main` as `b8106e6 Phase 5 complete`.
-- The current Phase 5 reliability fixes are uncommitted working-tree changes based on that commit. No unrelated pre-existing work was present when this task started.
+- The Phase 5 reliability fixes and Phase 6 implementation are present as uncommitted working-tree changes. Preserve the existing changes when preparing a future commit.
 
 ## What works now
 
 - **Phase 4:** AI note generation and structured note CRUD are complete, including testing (owner-confirmed). The later full backend run also passed all 111 tests, and frontend lint/build passed.
 - **Phase 5:** Syllabus upload, bounded extraction/OCR, saved page text, Gemini topic suggestions, user review, and a saved-document retry path are implemented. Automated checks pass; browser verification of retry after refresh remains pending.
-- **Phase 6 Slices 1–3:** Manual quizzes, backend scoring/attempt history, validated Gemini quiz generation, and manual topic-level flashcards with rated review history are implemented. AI quiz generation uses the newest owned saved note when available, otherwise topic/subject context. AI calls run outside database transactions; validated results are persisted in short transactions. AI flashcard generation and quiz/flashcard UI are not implemented yet.
+- **Phase 6 Slices 1–5:** Manual and Gemini-generated quizzes/flashcards, backend quiz scoring and attempt history, rated flashcard review history, and the topic-page Notes/Quizzes/Flashcards tabs are implemented. AI quiz and flashcard generation use the newest owned saved note when available, otherwise topic/subject context. Model calls run outside database transactions; validated results are saved in short transactions. Automated backend and frontend checks pass. Manual browser verification remains pending, so Phase 6 is not marked complete.
 
 ### Backend
 
@@ -21,6 +21,7 @@
 - JWT-protected, owner-scoped `Note` CRUD (`POST /api/topics/{topicId}/notes`, `GET /api/topics/{topicId}/notes`, `GET /api/notes/{noteId}`, `PUT /api/notes/{noteId}`, `DELETE /api/notes/{noteId}`) storing structured fields (`title`, `summary`, `keyConcepts`, `examples`, `practiceQuestions`, optional `diagram`) and `source` (`MANUAL` / `AI`).
 - Phase 6 quiz API supports manual and Gemini-generated quizzes. `POST /api/topics/{topicId}/quizzes/generate` uses the newest owner-scoped note when available, validates Gemini's structured payload, and saves quiz plus questions in a short transaction after the model call. It records optional `source_note_id`; deleting that note clears the link and retains the quiz.
 - Phase 6 Slice 3 provides owner-scoped manual flashcard CRUD (`POST/GET /api/topics/{topicId}/flashcards`, `GET/PUT/DELETE /api/flashcards/{flashcardId}`) and append-only rated review history (`POST/GET /api/flashcards/{flashcardId}/reviews`) with `AGAIN`, `HARD`, `GOOD`, and `EASY` ratings. Editing a card retains its history; deleting a card or topic removes review rows before the card.
+- Phase 6 Slice 4 adds `POST /api/topics/{topicId}/flashcards/generate`. It checks ownership, uses the newest owned note when available (otherwise subject/topic context), validates 5–10 generated cards, and saves them into the same topic-level flashcard list. Flashcards have no `source` field or schema column.
 - `POST /api/topics/{topicId}/notes/generate` (`201 Created`): verifies topic ownership before calling `NoteGenerator` / `GeminiNoteGenerator` (`RestClient`, `5s`/`30s` timeouts, `1` retry for `429`/`5xx`/connection errors, no retry on `SocketTimeoutException`, `thinkingLevel=minimal`, Jakarta `Validator`), saves `NoteSource.AI` notes, and maps failures cleanly to `502`/`503`/`504` without saving partial data. The active local model is `gemini-3.5-flash-lite`.
 - Validation and error responses for invalid input, duplicate emails, invalid credentials, missing/non-owned topics or notes, subject rename conflicts/missing subjects, and AI failure/rate-limit/timeout exceptions (`502` returns `"AI request failed, please try again"`).
 - Authenticated PDF upload validation at `POST /api/syllabi/upload`, including PDF signature checks, a 10 MB limit, and safe metadata responses.
@@ -37,7 +38,7 @@
 - Responsive layout plus loading, empty, validation, and API-error states.
 - Local Next.js rewrite proxy to Spring Boot.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
-- Quiz APIs support manual and AI-generated owner-scoped quizzes and attempts. Flashcard APIs support manual cards and review history. There is no quiz or flashcard UI yet.
+- The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
 
 ## Verification evidence
@@ -53,7 +54,7 @@ The focused Phase 5 suite also passed 35 tests with no failures or errors. It in
 
 On 2026-12-23, frontend `npm run lint` and `npm run build` both passed. No frontend automated test suite exists. Live browser verification of retrying topic suggestions after a refresh has not yet been performed.
 
-After Phase 6 Slice 1, the targeted Maven run passed 36 tests and the full backend suite passed 123 tests. After Slice 2, the focused run passed 29 tests and the full backend suite passed 132 tests. After Slice 3, the focused command passed **37 tests** and the full backend suite passed **141 tests**, each with 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL.
+After Phase 6 Slice 1, the targeted Maven run passed 36 tests and the full backend suite passed 123 tests. After Slice 2, the focused run passed 29 tests and the full backend suite passed 132 tests. After Slice 3, the focused command passed 37 tests and the full backend suite passed 141 tests. After Slice 4, a focused command passed 45 tests and the full backend suite passed **149 tests**, each with 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. After Slice 5, frontend `npm run lint` and `npm run build` passed on 2026-12-24. There is no automated frontend test suite, and manual browser verification has not been recorded.
 
 ## Incomplete and planned work
 
@@ -64,8 +65,8 @@ After Phase 6 Slice 1, the targeted Maven run passed 36 tests and the full backe
 - Manual browser verification of the new retry-after-refresh flow remains to be recorded.
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
-- AI flashcard generation, quiz/flashcard UI, progress dashboard, RAG, agent, calendar, Moodle, caching, queue, and scaling features are not implemented.
+- Manual browser verification of the Phase 6 quiz and flashcard workflows and a clean Phase 6 commit remain. A progress dashboard, RAG, agent, calendar, Moodle, caching, queue, and scaling features are not implemented.
 
 ## Next development task
 
-Next, proceed to Phase 6 Slice 4 planning and implementation: generate validated flashcards from saved study content, with model calls outside database transactions. Then build quiz/flashcard UI in Slice 5. Phase 5 reliability work and Phase 6 changes are in the uncommitted working tree; keep them intact.
+Next, manually verify the Phase 5 retry-after-refresh flow and the Phase 6 quiz/flashcard workflows in the browser, including AI generation, scoring/history, ratings/history, and error handling. Then review and commit the pending Phase 5 and Phase 6 work cleanly. Preserve all existing working-tree changes while preparing that commit.
