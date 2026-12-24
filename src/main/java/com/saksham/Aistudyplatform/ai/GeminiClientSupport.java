@@ -105,12 +105,29 @@ final class GeminiClientSupport {
             String operationLabel,
             String requestBody,
             Function<String, T> responseParser) {
+        return postWithRetriesAtUrl(
+                aiProperties,
+                restClientBuilder,
+                logger,
+                operationLabel,
+                generationUrl(aiProperties),
+                requestBody,
+                responseParser);
+    }
+
+    static <T> T postWithRetriesAtUrl(
+            AiProperties aiProperties,
+            RestClient.Builder restClientBuilder,
+            Logger logger,
+            String operationLabel,
+            String url,
+            String requestBody,
+            Function<String, T> responseParser) {
         if (!StringUtils.hasText(aiProperties.getApiKey())) {
             throw new AiGenerationException("AI service is not configured");
         }
 
         int maxAttempts = Math.max(0, aiProperties.getMaxRetries()) + 1;
-        String url = generationUrl(aiProperties);
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {

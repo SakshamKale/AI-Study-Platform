@@ -37,6 +37,8 @@ class SyllabusDocumentServiceTest {
     @Mock
     private SyllabusExtractionService syllabusExtractionService;
 
+    private final SyllabusChunkingService syllabusChunkingService = new SyllabusChunkingService();
+
     @Mock
     private SyllabusDocumentRepository syllabusDocumentRepository;
 
@@ -51,6 +53,7 @@ class SyllabusDocumentServiceTest {
                 new UsernamePasswordAuthenticationToken(USER_EMAIL, null, List.of()));
         syllabusDocumentService = new SyllabusDocumentService(
                 syllabusExtractionService,
+                syllabusChunkingService,
                 syllabusDocumentRepository,
                 appUserRepository);
     }
@@ -78,6 +81,10 @@ class SyllabusDocumentServiceTest {
         assertEquals(user, savedDocument.getValue().getUser());
         assertEquals(2, savedDocument.getValue().getPages().size());
         assertEquals(savedDocument.getValue(), savedDocument.getValue().getPages().get(0).getDocument());
+        assertEquals(2, savedDocument.getValue().getChunks().size());
+        assertEquals(1, savedDocument.getValue().getChunks().get(0).getPageNumber());
+        assertEquals(0, savedDocument.getValue().getChunks().get(0).getChunkIndex());
+        assertEquals(savedDocument.getValue(), savedDocument.getValue().getChunks().get(0).getDocument());
     }
 
     @Test

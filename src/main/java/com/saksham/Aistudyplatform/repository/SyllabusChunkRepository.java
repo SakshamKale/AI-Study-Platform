@@ -1,0 +1,35 @@
+package com.saksham.Aistudyplatform.repository;
+
+import java.util.List;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.saksham.Aistudyplatform.entity.SyllabusChunk;
+
+public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Long> {
+
+    List<SyllabusChunk> findByDocument_IdAndDocument_User_EmailOrderByPageNumberAscChunkIndexAsc(
+            Long documentId,
+            String email);
+
+    List<SyllabusChunk> findByDocument_IdAndDocument_User_EmailAndEmbeddingIsNullOrderByPageNumberAscChunkIndexAsc(
+            Long documentId,
+            String email);
+
+    @Query("""
+            select chunk
+            from SyllabusChunk chunk
+            where chunk.document.id = :documentId
+              and chunk.document.user.email = :email
+              and chunk.embedding is not null
+            order by cosine_distance(chunk.embedding, :queryEmbedding)
+            """)
+    List<SyllabusChunk> findNearestForOwner(
+            @Param("documentId") Long documentId,
+            @Param("email") String email,
+            @Param("queryEmbedding") float[] queryEmbedding,
+            Pageable pageable);
+}

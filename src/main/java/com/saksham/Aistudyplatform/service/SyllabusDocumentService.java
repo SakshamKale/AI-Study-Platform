@@ -22,14 +22,17 @@ import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
 public class SyllabusDocumentService {
 
     private final SyllabusExtractionService syllabusExtractionService;
+    private final SyllabusChunkingService syllabusChunkingService;
     private final SyllabusDocumentRepository syllabusDocumentRepository;
     private final AppUserRepository appUserRepository;
 
     public SyllabusDocumentService(
             SyllabusExtractionService syllabusExtractionService,
+            SyllabusChunkingService syllabusChunkingService,
             SyllabusDocumentRepository syllabusDocumentRepository,
             AppUserRepository appUserRepository) {
         this.syllabusExtractionService = syllabusExtractionService;
+        this.syllabusChunkingService = syllabusChunkingService;
         this.syllabusDocumentRepository = syllabusDocumentRepository;
         this.appUserRepository = appUserRepository;
     }
@@ -54,6 +57,10 @@ public class SyllabusDocumentService {
             page.setPageNumber(pageResponse.getPageNumber());
             page.setText(pageResponse.getText());
             document.addPage(page);
+        }
+
+        for (var chunk : syllabusChunkingService.chunkPages(document.getPages())) {
+            document.addChunk(chunk);
         }
 
         return toResponse(syllabusDocumentRepository.save(document));

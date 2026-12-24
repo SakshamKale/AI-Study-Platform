@@ -56,6 +56,10 @@ public class SyllabusDocument {
     @OrderBy("pageNumber ASC")
     private List<SyllabusPage> pages = new ArrayList<>();
 
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("pageNumber ASC, chunkIndex ASC")
+    private List<SyllabusChunk> chunks = new ArrayList<>();
+
     public Long getId() {
         return id;
     }
@@ -123,6 +127,15 @@ public class SyllabusDocument {
     public void addPage(SyllabusPage page) {
         pages.add(page);
         page.setDocument(this);
+    }
+
+    public List<SyllabusChunk> getChunks() {
+        return chunks;
+    }
+
+    public void addChunk(SyllabusChunk chunk) {
+        chunks.add(chunk);
+        chunk.setDocument(this);
     }
 
     @PrePersist

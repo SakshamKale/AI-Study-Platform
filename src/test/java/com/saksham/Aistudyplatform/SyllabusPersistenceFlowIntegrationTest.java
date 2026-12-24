@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.UUID;
 
+import org.springframework.data.domain.PageRequest;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -31,6 +32,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
 
 @SpringBootTest
 @Transactional
@@ -41,6 +43,9 @@ class SyllabusPersistenceFlowIntegrationTest {
 
     @Autowired
     private FilterChainProxy springSecurityFilterChain;
+
+    @Autowired
+    private SyllabusChunkRepository syllabusChunkRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockMvc mockMvc;
@@ -73,6 +78,20 @@ class SyllabusPersistenceFlowIntegrationTest {
 
         JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
         long documentId = created.path("id").asLong();
+        var savedChunks = syllabusChunkRepository
+                .findByDocument_IdAndDocument_User_EmailOrderByPageNumberAscChunkIndexAsc(documentId, userAEmail);
+        org.junit.jupiter.api.Assertions.assertEquals(2, savedChunks.size());
+        org.junit.jupiter.api.Assertions.assertEquals(1, savedChunks.get(0).getPageNumber());
+        org.junit.jupiter.api.Assertions.assertEquals(2, savedChunks.get(1).getPageNumber());
+
+        savedChunks.get(0).setEmbedding(vectorWith(0));
+        savedChunks.get(1).setEmbedding(vectorWith(1));
+        syllabusChunkRepository.saveAll(savedChunks);
+        var nearestChunks = syllabusChunkRepository.findNearestForOwner(
+                documentId, userAEmail, vectorWith(0), PageRequest.of(0, 2));
+        org.junit.jupiter.api.Assertions.assertEquals(1, nearestChunks.get(0).getPageNumber());
+        org.junit.jupiter.api.Assertions.assertEquals(2, nearestChunks.get(1).getPageNumber());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(vectorWith(0), nearestChunks.get(0).getEmbedding());
 
         mockMvc.perform(get("/api/syllabi/{id}", documentId)
                         .header("Authorization", "Bearer " + userAToken))
@@ -109,6 +128,12 @@ class SyllabusPersistenceFlowIntegrationTest {
         return objectMapper.readTree(result.getResponse().getContentAsString())
                 .path("token")
                 .asText();
+    }
+
+    private float[] vectorWith(int activeIndex) {
+        float[] vector = new float[768];
+        vector[activeIndex] = 1.0f;
+        return vector;
     }
 
     private MockMultipartFile pdfFile() throws IOException {

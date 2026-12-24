@@ -10,6 +10,9 @@ public class AiProperties {
     private String apiKey = "";
     private String baseUrl;
     private String model;
+    private String embeddingModel;
+    private int embeddingDimensions = 768;
+    private int embeddingBatchSize = 32;
     private long connectTimeoutMs;
     private long readTimeoutMs;
     private int maxRetries;
@@ -40,6 +43,30 @@ public class AiProperties {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public String getEmbeddingModel() {
+        return embeddingModel;
+    }
+
+    public void setEmbeddingModel(String embeddingModel) {
+        this.embeddingModel = embeddingModel;
+    }
+
+    public int getEmbeddingDimensions() {
+        return embeddingDimensions;
+    }
+
+    public void setEmbeddingDimensions(int embeddingDimensions) {
+        this.embeddingDimensions = embeddingDimensions;
+    }
+
+    public int getEmbeddingBatchSize() {
+        return embeddingBatchSize;
+    }
+
+    public void setEmbeddingBatchSize(int embeddingBatchSize) {
+        this.embeddingBatchSize = embeddingBatchSize;
     }
 
     public long getConnectTimeoutMs() {
