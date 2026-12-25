@@ -43,6 +43,8 @@ export type SyllabusTopicSuggestionResponse = {
   subject: string;
   suggestions: SyllabusTopicSuggestion[];
 };
+export type SyllabusCitation = { fileName: string; pageNumber: number };
+export type SyllabusChatResponse = { answer: string; citations: SyllabusCitation[] };
 export type QuizSource = "MANUAL" | "AI";
 export type QuizQuestion = { id: number; position: number; prompt: string; options: string[] };
 export type Quiz = {
@@ -163,4 +165,10 @@ export const suggestSyllabusTopics = (token: string, documentId: number, subject
     method: "POST",
     headers: authHeaders(token),
     body: JSON.stringify({ subject }),
+  });
+export const chatWithSavedPdfs = (token: string, question: string) =>
+  request<SyllabusChatResponse>("/syllabi/chat", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ question }),
   });

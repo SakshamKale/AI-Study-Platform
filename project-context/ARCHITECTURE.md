@@ -33,11 +33,11 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | Package | Responsibility | Main classes |
 |---|---|---|
 | `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController` |
-| `service` | Authentication, authorization, topic/note/quiz/flashcard business logic, AI quiz/flashcard orchestration, JWT processing, PDF validation, page-aware extraction, persistence, and topic suggestion orchestration | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusTopicSuggestionService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
-| `repository` | JPA database access | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, `SyllabusDocumentRepository` |
-| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, `SyllabusDocument`, `SyllabusPage` |
-| `ai` | AI provider configuration, note/quiz/flashcard/topic suggestion/OCR interfaces, and Gemini `RestClient` integration (timeouts, retries, structured output validation) | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `FlashcardGenerator`, `GeminiFlashcardGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor` |
-| `dto` | API request, response, AI payload, and syllabus extraction/suggestion shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, `TopicRequest`, `TopicResponse`, `RenameSubjectRequest`, `NoteRequest`, `NoteResponse`, `GeneratedNotePayload`, `NoteValidationConstants`, quiz and flashcard request/response DTOs, `GeneratedQuizPayload`, `QuizValidationConstants`, syllabus DTOs |
+| `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, chunking, embedding preparation, and owner-scoped RAG retrieval/response mapping | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusChunkingService`, `SyllabusEmbeddingService`, `SyllabusTopicSuggestionService`, `SyllabusChatService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `repository` | JPA database access, including owner-scoped nearest-vector search | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, `SyllabusDocumentRepository`, `SyllabusChunkRepository` |
+| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, `SyllabusDocument`, `SyllabusPage`, `SyllabusChunk` |
+| `ai` | Gemini note/quiz/flashcard/topic suggestion/OCR, embedding and PDF-answer adapters, plus shared `RestClient` timeout/retry behavior | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `FlashcardGenerator`, `GeminiFlashcardGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor`, `GeminiEmbeddingClient`, `SyllabusAnswerGenerator`, `GeminiSyllabusAnswerGenerator` |
+| `dto` | API request/response, validated AI payload, and syllabus extraction/suggestion/chat shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, topic/note/quiz/flashcard DTOs, syllabus DTOs including `SyllabusChatRequest`, `SyllabusChatResponse`, `SyllabusCitation`, and `GeneratedSyllabusAnswer` |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
 | `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `QuizNotFoundException`, `FlashcardNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
 
@@ -48,6 +48,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/login/page.tsx` | Login form and JWT session creation |
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
+| `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
 | `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), syllabus PDF upload with inline alerts and AI topic-suggestion review, inline topic edit, and topic actions menu |
 | `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
@@ -55,7 +56,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/components/TopicDetailClient.tsx` | Client-side topic and importance controls, Notes/Quizzes/Flashcards tabs, subject back-link, and topic deletion interactions |
 | `frontend/components/QuizPanel.tsx` | Manual and AI quiz creation, taking/scoring, editing before the first attempt, deletion, and attempt history |
 | `frontend/components/FlashcardPanel.tsx` | Manual and AI flashcards, answer reveal, review ratings, edit/delete, and review history |
-| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, quizzes, flashcards, and syllabus workflows |
+| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, quizzes, flashcards, syllabus workflows, and PDF chat |
 | `frontend/lib/session.ts` | `sessionStorage` token and name helpers |
 | `frontend/next.config.ts` | Local API rewrite rule |
 
@@ -169,6 +170,23 @@ Both endpoints are protected by the existing stateless JWT security configuratio
 | POST | `/api/syllabi` | `multipart/form-data`, part `file` | Persisted document metadata and page text | Validates, extracts (with Gemini Vision OCR fallback when needed), and saves one owned document with all pages in one transaction (`201 Created`) |
 | GET | `/api/syllabi/{id}` | None | Owned document metadata and page text | Loads only the authenticated user's document (with `@EntityGraph` pages); missing or non-owned documents return `404` |
 | POST | `/api/syllabi/{id}/suggest-topics` | `{ "subject": "Java" }` | Temporary syllabus-level unit/practical suggestions with source page numbers | Verifies ownership, loads pages without keeping a DB transaction open during Gemini HTTP calls, skips blank pages and invalid individual suggestions, asks Gemini to choose one primary syllabus hierarchy, merges duplicates, and fails safely if no usable suggestions remain |
+| POST | `/api/syllabi/chat` | `{ "question": "..." }` | Grounded answer and citations (`fileName`, `pageNumber`) | Prepares missing embeddings for all PDFs owned by the authenticated user, embeds the question, retrieves up to five nearest owned chunks with pgvector, asks Gemini to answer from that evidence, and maps only retrieved chunk IDs back to citations |
+| POST | `/api/syllabi/{id}/chat` | `{ "question": "..." }` | Grounded answer and citations | The earlier single-PDF chat route remains available and applies the same owner check and citation mapping to one PDF |
+
+### Phase 7 RAG request flow
+
+```text
+PDF upload -> owner-scoped document and page text are saved
+  -> SyllabusChunkingService makes 1,000-character chunks with 150-character overlap
+  -> first chat prepares missing 768-dimensional Gemini embeddings and saves them in pgvector
+Question + JWT -> SyllabusChatService embeds the question
+  -> SyllabusChunkRepository searches at most 5 nearest chunks for the authenticated owner
+  -> GeminiSyllabusAnswerGenerator receives only those passages as untrusted evidence
+  -> backend accepts citations only when their chunk IDs were actually retrieved
+  -> response returns answer + PDF filename/page citations
+```
+
+The first question can take longer because missing embeddings are generated synchronously for the user's saved PDFs. Later questions can reuse persisted embeddings. Chat messages are held only in frontend memory and are not stored in PostgreSQL.
 
 The frontend saves selected suggestions through the existing `POST /api/topics` endpoint. If Gemini fails after upload, the browser keeps the owned document ID and subject in `sessionStorage` and retries the existing suggestion endpoint without uploading again. Clearing retry state does not delete the saved document or extracted text. The subject is current frontend workflow context; it is not stored as a column on `syllabus_documents`.
 
@@ -235,6 +253,15 @@ syllabus_pages
   page_number              not null
   text                     not null (TEXT)
 
+syllabus_chunks
+  id                       primary key
+  document_id              not null foreign key -> syllabus_documents.id
+  page_number              not null
+  chunk_index              not null
+  text                     not null (TEXT)
+  embedding                nullable pgvector vector(768)
+  unique(document_id, page_number, chunk_index)
+
 quizzes
   id                       primary key
   topic_id                 not null foreign key -> topic.id
@@ -285,10 +312,10 @@ flashcard_reviews
   rating                   not null enum string (AGAIN/HARD/GOOD/EASY)
   reviewed_at              not null timestamp
 
-`SyllabusDocument` owns its `SyllabusPage` rows with cascade and orphan removal. Slice 3 persists extracted page text but does not store the original PDF binary.
+`SyllabusDocument` owns its `SyllabusPage` rows with cascade and orphan removal. It also owns `SyllabusChunk` rows; each chunk keeps its source page and an optional `vector(768)` embedding. The original PDF binary is not stored. pgvector must be installed and the `vector` extension enabled in PostgreSQL before the embedding column can be used. The nearest-chunk query filters by the authenticated user's email before returning evidence.
 ```
 
-Relationships: one `AppUser` can own many `Topic`, `Note`, `Quiz`, `QuizAttempt`, `Flashcard`, and `FlashcardReview` records. A topic can have many notes, quizzes, and flashcards; a quiz has ordered questions and attempts; attempts have answer rows linked to quiz questions; a flashcard has review rows. Deleting a topic removes quiz answers, attempts, questions, and quizzes, flashcard reviews and cards, then notes, inside the existing topic-delete transaction.
+Relationships: one `AppUser` can own many `Topic`, `Note`, `Quiz`, `QuizAttempt`, `Flashcard`, `FlashcardReview`, and `SyllabusDocument` records. A syllabus document has page and chunk rows; a chunk belongs to one document and records its source page. A topic can have many notes, quizzes, and flashcards; a quiz has ordered questions and attempts; attempts have answer rows linked to quiz questions; a flashcard has review rows. Deleting a topic removes quiz answers, attempts, questions, and quizzes, flashcard reviews and cards, then notes, inside the existing topic-delete transaction. There is no chat/conversation table.
 
 The current code has no `Subject` entity/table. Subject is stored as text on a topic. `NoteService` serializes the three list fields into `TEXT` columns using Spring Boot 4's Jackson 3 `tools.jackson.databind.ObjectMapper`. `QuizService` serializes four options per question as JSON text. `QuizGenerationService` makes owned topic/note reads, calls `QuizGenerator` without a transaction, then delegates persistence to a short transactional `QuizService` method.
 
@@ -296,7 +323,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 `application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
 
-It also configures `ai.gemini.*` (`gemini-3.5-flash-lite`, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `1` max retry, `500ms` retry delay, `2048` base max output tokens with `4096` minimum for OCR/topic extraction, `thinkingLevel=minimal`) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). The model name remains configuration-driven so it can be changed without code changes when provider availability changes.
+It also configures `ai.gemini.*` (`gemini-3.5-flash-lite`, embedding model `gemini-embedding-2`, 768 embedding dimensions, batch size 32, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `1` max retry, `500ms` retry delay, `2048` base max output tokens with `4096` minimum for OCR/topic extraction, `thinkingLevel=minimal`) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). Model names remain configuration-driven so they can be changed without code changes when provider availability changes.
 
 Multipart uploads are limited to 10 MB. The 100-page limit is checked immediately after opening a PDF, before page text extraction; extracted text is limited to 200,000 characters. Pages with fewer than `20` non-whitespace characters (`syllabus.ocr.min-page-text-characters=20`) trigger `GeminiPdfPageOcrExtractor` (PDFBox `PDFRenderer` at 110 DPI JPEG, up to 5 pages per batch). More than `15` low-text pages are rejected rather than partially OCRed. Each page is capped at `12,000,000` rendered pixels via `syllabus.ocr.max-rendered-pixels`; an oversized page returns `422` before image rendering.
 
@@ -312,6 +339,8 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 - `GlobalExceptionHandlerTest`: `409`, `401`, `400`, `413`, `422`, `404`, `502` (`"AI request failed, please try again"`), `503`, and `504` status mappings.
 - `AuthFlowIntegrationTest`: registration, login, safe response fields, and cross-user topic isolation through the Spring Security filter chain; its transaction is rolled back.
 - `NoteFlowIntegrationTest`: important topic creation, AI note generation (`201`, mocked `NoteGenerator`), owner-scoped note CRUD, `400` validation, `504`/`503`/`502` AI failure handling, cross-user isolation (`404`), and topic deletion with child notes through the Spring Security filter chain; its transaction is rolled back.
+- `SyllabusEmbeddingServiceTest`, `GeminiEmbeddingClientTest`, `SyllabusChatServiceTest`, and `GeminiSyllabusAnswerGeneratorTest`: embedding preparation/validation, retrieval and empty-PDF behavior, plus structured answer and citation validation.
+- `SyllabusControllerTest` and `SyllabusPersistenceFlowIntegrationTest`: chat endpoint routing, multi-PDF owner isolation, and a citation from a matching PDF; Gemini adapters are mocked in integration tests.
 - `QuizServiceTest`: owner-scoped manual quiz operations, safe take view, server scoring, complete/unique answer validation, edit locking after attempts, and child deletion order.
 - `QuizGenerationServiceTest`: note context selection, no-note topic-only fallback, owner check before Gemini, and no persistence after provider failure.
 - `GeminiQuizGeneratorTest`: Gemini structured JSON, prompt data delimiters, validation rejection, and empty API-key handling using mocked HTTP.
@@ -335,4 +364,4 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction, bounded Gemini Vision OCR, document/page-text persistence, syllabus topic suggestions, user review, and retry from saved page text after Gemini failures. Phase 6 feature slices 1–5 implement manual and AI quizzes/flashcards, backend scoring and review history, and the topic-page UI. Its automated backend and frontend checks pass; manual browser verification and a clean commit remain. Phase 7 RAG/embeddings/pgvector and later agent/planner, Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 agent/planner and later Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.

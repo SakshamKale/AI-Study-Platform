@@ -4,7 +4,7 @@
 
 The roadmap goal for Phase 5 is to upload a syllabus PDF, extract useful text and topics, and let the user review extracted topics before they are added to the study workspace.
 
-Phase 5 is also the document-ingestion foundation for the later RAG phase. It does not implement RAG chat, embeddings, pgvector retrieval, or answer citations yet.
+Phase 5 provides the document-ingestion foundation for RAG. RAG chat, embeddings, pgvector retrieval, and answer citations are implemented in Phase 7 and documented in `PHASE-7.md`.
 
 ## 2. Slice status
 
@@ -229,11 +229,10 @@ skipped. The focused PDF/Gemini suite passed 35 tests. Frontend `npm run lint`
 and `npm run build` passed. The retry-after-refresh flow has not yet been
 manually exercised in a live browser.
 
-## 9. Not implemented yet
+## 9. Outside Phase 5 scope
 
-- Embeddings
-- pgvector
-- RAG chat and citations
+- Embeddings and pgvector retrieval (implemented in Phase 7)
+- RAG chat and citations (implemented in Phase 7)
 - Permanent syllabus-to-subject association
 
 ## 10. Completion and next phase
@@ -245,4 +244,4 @@ The topic prompt selects a primary syllabus hierarchy (units/modules, then pract
 The original Phase 5 implementation was committed on `main` as `b8106e6`.
 These reliability follow-up changes are currently uncommitted. The next roadmap
 work is Phase 6: quiz and flashcard generation, recording attempts, and tracking
-scores. RAG, embeddings, and pgvector remain Phase 7 scope.
+scores. RAG, embeddings, and pgvector are implemented in Phase 7; see `PHASE-7.md` for the current implementation and verification status.

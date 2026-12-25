@@ -5,9 +5,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
@@ -24,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -33,6 +41,9 @@ import org.springframework.web.context.WebApplicationContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
+import com.saksham.Aistudyplatform.ai.GeminiEmbeddingClient;
+import com.saksham.Aistudyplatform.ai.SyllabusAnswerGenerator;
+import com.saksham.Aistudyplatform.dto.GeneratedSyllabusAnswer;
 
 @SpringBootTest
 @Transactional
@@ -46,6 +57,12 @@ class SyllabusPersistenceFlowIntegrationTest {
 
     @Autowired
     private SyllabusChunkRepository syllabusChunkRepository;
+
+    @MockitoBean
+    private GeminiEmbeddingClient geminiEmbeddingClient;
+
+    @MockitoBean
+    private SyllabusAnswerGenerator syllabusAnswerGenerator;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockMvc mockMvc;
@@ -109,6 +126,71 @@ class SyllabusPersistenceFlowIntegrationTest {
         TestTransaction.flagForRollback();
     }
 
+    @Test
+    void ownerCanAskAcrossSavedPdfsAndAnotherUserGetsNoOtherUsersPdfContent() throws Exception {
+        String userAEmail = "chat-a-" + UUID.randomUUID() + "@example.com";
+        String userBEmail = "chat-b-" + UUID.randomUUID() + "@example.com";
+        String password = "test-password-123";
+        register(userAEmail, password);
+        String userAToken = login(userAEmail, password);
+        register(userBEmail, password);
+        String userBToken = login(userBEmail, password);
+
+        MvcResult createResult = mockMvc.perform(multipart("/api/syllabi")
+                        .file(pdfFile())
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long documentId = objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .path("id").asLong();
+
+        MvcResult secondCreateResult = mockMvc.perform(multipart("/api/syllabi")
+                        .file(pdfFile("algorithms.pdf"))
+                        .header("Authorization", "Bearer " + userAToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long secondDocumentId = objectMapper.readTree(secondCreateResult.getResponse().getContentAsString())
+                .path("id").asLong();
+
+        var chunks = syllabusChunkRepository
+                .findByDocument_IdAndDocument_User_EmailOrderByPageNumberAscChunkIndexAsc(documentId, userAEmail);
+        chunks.forEach(chunk -> chunk.setEmbedding(vectorWith(0)));
+        syllabusChunkRepository.saveAll(chunks);
+        var secondDocumentChunks = syllabusChunkRepository
+                .findByDocument_IdAndDocument_User_EmailOrderByPageNumberAscChunkIndexAsc(secondDocumentId, userAEmail);
+        secondDocumentChunks.forEach(chunk -> chunk.setEmbedding(vectorWith(0)));
+        syllabusChunkRepository.saveAll(secondDocumentChunks);
+
+        GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
+        generated.setAnswer("The PDF describes classes and objects.");
+        generated.setCitedChunkIds(List.of(secondDocumentChunks.get(0).getId()));
+        when(geminiEmbeddingClient.embed(List.of("What does this PDF explain?")))
+                .thenReturn(List.of(vectorWith(0)));
+        when(syllabusAnswerGenerator.answer(anyString(), anyList())).thenReturn(generated);
+
+        mockMvc.perform(post("/api/syllabi/chat")
+                        .header("Authorization", "Bearer " + userAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What does this PDF explain?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("The PDF describes classes and objects."))
+                .andExpect(jsonPath("$.citations[0].fileName").value("algorithms.pdf"))
+                .andExpect(jsonPath("$.citations[0].pageNumber").value(1));
+
+        clearInvocations(syllabusAnswerGenerator);
+        mockMvc.perform(post("/api/syllabi/chat")
+                        .header("Authorization", "Bearer " + userBToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What does this PDF explain?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.citations.length()").value(0))
+                .andExpect(jsonPath("$.answer").value(
+                        "Upload a PDF before asking questions about your study materials."));
+        verify(syllabusAnswerGenerator, never()).answer(anyString(), anyList());
+
+        TestTransaction.flagForRollback();
+    }
+
     private void register(String email, String password) throws Exception {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -137,9 +219,13 @@ class SyllabusPersistenceFlowIntegrationTest {
     }
 
     private MockMultipartFile pdfFile() throws IOException {
+        return pdfFile("java.pdf");
+    }
+
+    private MockMultipartFile pdfFile(String fileName) throws IOException {
         return new MockMultipartFile(
                 "file",
-                "java.pdf",
+                fileName,
                 "application/pdf",
                 createPdfBytes());
     }

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -106,6 +107,7 @@ class SyllabusEmbeddingServiceTest {
 
     private SyllabusDocument document(String fileName) {
         SyllabusDocument document = new SyllabusDocument();
+        ReflectionTestUtils.setField(document, "id", 7L);
         document.setFileName(fileName);
         return document;
     }

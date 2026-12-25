@@ -103,6 +103,7 @@ export default function TopicsPage() {
               Everything stays private to your account.
             </p>
           </div>
+          <Link className="button button-secondary" href="/chat">Ask your PDFs</Link>
         </section>
 
         {error && <div className="alert" role="alert">{error}</div>}

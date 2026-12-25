@@ -40,9 +40,22 @@ public class SyllabusEmbeddingService {
         SyllabusDocument document = syllabusDocumentRepository.findByIdAndUserEmail(documentId, email)
                 .orElseThrow(() -> new SyllabusNotFoundException(documentId));
 
+        embedMissingChunks(document, email);
+    }
+
+    public boolean prepareAllDocumentsForChat() {
+        String email = authenticatedEmail();
+        List<SyllabusDocument> documents = syllabusDocumentRepository.findByUserEmailOrderByCreatedAtDesc(email);
+        for (SyllabusDocument document : documents) {
+            embedMissingChunks(document, email);
+        }
+        return !documents.isEmpty();
+    }
+
+    private void embedMissingChunks(SyllabusDocument document, String email) {
         List<SyllabusChunk> chunks = syllabusChunkRepository
                 .findByDocument_IdAndDocument_User_EmailAndEmbeddingIsNullOrderByPageNumberAscChunkIndexAsc(
-                        documentId, email);
+                        document.getId(), email);
         if (chunks.isEmpty()) {
             return;
         }

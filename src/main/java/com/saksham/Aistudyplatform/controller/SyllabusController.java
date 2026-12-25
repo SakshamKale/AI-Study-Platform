@@ -19,6 +19,9 @@ import com.saksham.Aistudyplatform.dto.SyllabusDocumentResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusExtractionResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusTopicSuggestionRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusTopicSuggestionResponse;
+import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
+import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
+import com.saksham.Aistudyplatform.service.SyllabusChatService;
 import com.saksham.Aistudyplatform.service.SyllabusDocumentService;
 import com.saksham.Aistudyplatform.service.SyllabusExtractionService;
 import com.saksham.Aistudyplatform.service.SyllabusTopicSuggestionService;
@@ -32,16 +35,19 @@ public class SyllabusController {
     private final SyllabusExtractionService syllabusExtractionService;
     private final SyllabusDocumentService syllabusDocumentService;
     private final SyllabusTopicSuggestionService syllabusTopicSuggestionService;
+    private final SyllabusChatService syllabusChatService;
 
     public SyllabusController(
             SyllabusUploadService syllabusUploadService,
             SyllabusExtractionService syllabusExtractionService,
             SyllabusDocumentService syllabusDocumentService,
-            SyllabusTopicSuggestionService syllabusTopicSuggestionService) {
+            SyllabusTopicSuggestionService syllabusTopicSuggestionService,
+            SyllabusChatService syllabusChatService) {
         this.syllabusUploadService = syllabusUploadService;
         this.syllabusExtractionService = syllabusExtractionService;
         this.syllabusDocumentService = syllabusDocumentService;
         this.syllabusTopicSuggestionService = syllabusTopicSuggestionService;
+        this.syllabusChatService = syllabusChatService;
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -70,5 +76,17 @@ public class SyllabusController {
             @PathVariable Long id,
             @Valid @RequestBody SyllabusTopicSuggestionRequest request) {
         return syllabusTopicSuggestionService.suggest(id, request);
+    }
+
+    @PostMapping(value = "/{id}/chat", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SyllabusChatResponse chat(
+            @PathVariable Long id,
+            @Valid @RequestBody SyllabusChatRequest request) {
+        return syllabusChatService.ask(id, request);
+    }
+
+    @PostMapping(value = "/chat", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SyllabusChatResponse chatAcrossSavedPdfs(@Valid @RequestBody SyllabusChatRequest request) {
+        return syllabusChatService.askAcrossAllDocuments(request);
     }
 }

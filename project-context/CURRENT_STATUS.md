@@ -2,15 +2,14 @@
 
 ## Repository state
 
-- Branch: `main` (as previously recorded; verify with Git before committing).
-- Phase 5 was committed on `main` as `b8106e6 Phase 5 complete`.
-- The Phase 5 reliability fixes and Phase 6 implementation are present as uncommitted working-tree changes. Preserve the existing changes when preparing a future commit.
+- The working tree contains uncommitted Phase 7 RAG implementation and documentation changes. Preserve these changes when preparing a future commit.
 
 ## What works now
 
 - **Phase 4:** AI note generation and structured note CRUD are complete, including testing (owner-confirmed). The later full backend run also passed all 111 tests, and frontend lint/build passed.
 - **Phase 5:** Syllabus upload, bounded extraction/OCR, saved page text, Gemini topic suggestions, user review, and a saved-document retry path are implemented. Automated checks pass; browser verification of retry after refresh remains pending.
 - **Phase 6 Slices 1–5:** Manual and Gemini-generated quizzes/flashcards, backend quiz scoring and attempt history, rated flashcard review history, and the topic-page Notes/Quizzes/Flashcards tabs are implemented. AI quiz and flashcard generation use the newest owned saved note when available, otherwise topic/subject context. Model calls run outside database transactions; validated results are saved in short transactions. Automated backend and frontend checks pass. Manual browser verification remains pending, so Phase 6 is not marked complete.
+- **Phase 7:** PDF chunking, Gemini embeddings, pgvector storage/retrieval, multi-PDF grounded chat, citation mapping, and the `/chat` UI are implemented. The full backend suite (167 tests), frontend lint, and frontend build passed on 2026-12-25. Live browser/Gemini smoke verification and a clean commit remain, so Phase 7 is not yet closed.
 
 ### Backend
 
@@ -28,6 +27,8 @@
 - Authenticated page-aware PDF text extraction at `POST /api/syllabi/extract` using Apache PDFBox 3.0.8. The 100-page limit is checked before extracting page text; extracted text is capped at 200,000 characters. Pages with under 20 non-whitespace characters use Gemini Vision OCR at 110 DPI, up to 5 pages per request. More than 15 low-text pages or a page exceeding 12 million rendered pixels returns `422` instead of silently processing a partial PDF. PDFs that open without a password are accepted even if encrypted; password-required PDFs return `422`.
 - Authenticated syllabus persistence at `POST /api/syllabi` (`201 Created`) and owner-scoped retrieval at `GET /api/syllabi/{id}` (using `@EntityGraph` to load pages cleanly). The backend stores document metadata and page text in `syllabus_documents` and `syllabus_pages` inside one transaction; it does not store the original PDF binary.
 - Authenticated Gemini topic suggestions at `POST /api/syllabi/{id}/suggest-topics`. The endpoint verifies syllabus ownership, closes the read query before external Gemini calls, skips blank pages and invalid individual model suggestions, merges duplicates, and fails if no usable suggestions remain. The frontend lets the user review and approve topics. If Gemini fails after upload, the document ID and subject stay in `sessionStorage` so the user can retry after refresh without re-uploading. Clearing retry state does not delete stored extracted text.
+- Phase 7 RAG persistence: `SyllabusDocumentService` saves page text and creates `SyllabusChunk` rows (1,000 characters per chunk with 150-character overlap). `SyllabusChunk.embedding` is a nullable `vector(768)` column. `GeminiEmbeddingClient` uses configured `gemini-embedding-2` embeddings in batches of 32. On the first chat, `SyllabusEmbeddingService` prepares missing embeddings for the user's saved PDFs; later requests reuse them.
+- Phase 7 RAG endpoints: `POST /api/syllabi/chat` searches across all PDFs owned by the authenticated user; `POST /api/syllabi/{id}/chat` remains available for one owned PDF. `SyllabusChatService` retrieves up to five nearest chunks through an email-scoped repository query, calls `GeminiSyllabusAnswerGenerator` with retrieved evidence, and maps only retrieved chunk IDs to PDF filename/page citations. Chat history is not persisted.
 
 ### Frontend
 
@@ -37,6 +38,7 @@
 - Subject detail page (`/subjects?name=...`) displaying topics for the selected subject, adding new topics without re-typing the subject, uploading a PDF syllabus with inline status, retry-after-refresh for Gemini failures, suggestion review/approval, clear feedback when all selected topics already exist, subject renaming, and topic edit/delete menus.
 - Responsive layout plus loading, empty, validation, and API-error states.
 - Local Next.js rewrite proxy to Spring Boot.
+- `/chat` offers temporary chat across all saved user PDFs. Responses show cited filenames and pages; leaving or refreshing clears the conversation.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
 - The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
@@ -56,17 +58,20 @@ On 2026-12-23, frontend `npm run lint` and `npm run build` both passed. No front
 
 After Phase 6 Slice 1, the targeted Maven run passed 36 tests and the full backend suite passed 123 tests. After Slice 2, the focused run passed 29 tests and the full backend suite passed 132 tests. After Slice 3, the focused command passed 37 tests and the full backend suite passed 141 tests. After Slice 4, a focused command passed 45 tests and the full backend suite passed **149 tests**, each with 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. After Slice 5, frontend `npm run lint` and `npm run build` passed on 2026-12-24. There is no automated frontend test suite, and manual browser verification has not been recorded.
 
+On 2026-12-25, the Phase 7 full backend suite passed **167 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Frontend `npm run lint` and `npm run build` passed. The integration tests use mocked Gemini adapters; a live browser/Gemini smoke test across the owner's saved PDFs has not been recorded. `git diff --check` passed; Git printed only line-ending conversion warnings.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
 - Subject deletion is intentionally omitted pending an explicit product decision on cascade-deleting all topics and notes under a subject.
-- Phase 5 is committed as `b8106e6`; the reliability fixes described above are currently implemented and tested but not yet committed.
-- Permanent syllabus-to-subject association, RAG embeddings, and pgvector retrieval are not implemented yet.
+- Phase 5 retry-after-refresh browser verification and Phase 6 quiz/flashcard browser verification remain pending, along with clean commits for those phases.
+- Phase 7 is implemented and automated checks pass, but it is not closed until the live browser/Gemini smoke test and clean commit are completed.
+- Permanent syllabus-to-subject association is not implemented. It is not required for Phase 7 because chat searches all saved PDFs owned by the authenticated user.
 - Manual browser verification of the new retry-after-refresh flow remains to be recorded.
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
-- Manual browser verification of the Phase 6 quiz and flashcard workflows and a clean Phase 6 commit remain. A progress dashboard, RAG, agent, calendar, Moodle, caching, queue, and scaling features are not implemented.
+- A progress dashboard, Phase 8 agent, calendar, Moodle, caching, queue, and scaling features are not implemented.
 
 ## Next development task
 
-Next, manually verify the Phase 5 retry-after-refresh flow and the Phase 6 quiz/flashcard workflows in the browser, including AI generation, scoring/history, ratings/history, and error handling. Then review and commit the pending Phase 5 and Phase 6 work cleanly. Preserve all existing working-tree changes while preparing that commit.
+Next, run a live browser smoke test of `/chat` with at least two saved PDFs and Gemini, confirm an answer cites a relevant filename and page, and confirm an account with no saved PDFs receives the upload-first response. Then review and commit the Phase 7 work. Phase 5 retry-after-refresh and Phase 6 quiz/flashcard browser checks and commits also remain outstanding. Preserve existing working-tree changes when preparing commits.

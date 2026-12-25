@@ -16,9 +16,9 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | Phase | Planned outcome | Status |
 |---|---|---|
 | 4 | Generate structured notes from topics; validate output; handle model failures | Completed; implementation and testing are complete, including live AI generation (owner-confirmed) |
-| 5 | Upload PDF, extract text/topics, and let the user review results | Implemented and automated checks pass; retry-after-refresh still needs a manual browser check |
-| 6 | Generate quizzes/flashcards and track attempts and scores | Feature slices 1–5 implemented; backend/frontend automated checks pass; manual browser verification and a clean commit remain |
-| 7 | Answer PDF questions with retrieval, pgvector, and citations | Planned |
+| 5 | Upload PDF, extract text/topics, and let the user review results | Implemented; automated checks pass; retry-after-refresh manual browser verification and clean commit remain |
+| 6 | Generate quizzes/flashcards and track attempts and scores | Feature slices 1–5 implemented; backend/frontend automated checks pass; manual browser verification and clean commit remain |
+| 7 | Answer PDF questions with retrieval, pgvector, and citations | RAG implementation and automated checks complete; live browser/Gemini smoke test and clean commit remain |
 | 8 | Bounded Study Coach agent that drafts study plans | Planned |
 | 9 | Moodle/calendar, ICS, or PDF academic-event import | Planned |
 
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 testing is complete (owner-confirmed). Phase 5 reliability work is implemented; its backend suite and frontend lint/build passed, with a manual retry-after-refresh browser check remaining. Phase 6 Slices 1–5 now implement manual and AI quizzes/flashcards, server scoring and attempt history, rated flashcard review history, and the topic-page tabs. On 2026-12-24, the full backend suite passed 149 tests (0 failures, 0 errors, 0 skipped); frontend lint and build also passed. The next step is manual browser verification of the Phase 5 retry flow and Phase 6 quiz/flashcard flows, followed by a clean commit for the pending work. RAG, embeddings, and pgvector remain Phase 7 work.
+Phase 4 testing is complete (owner-confirmed). Phase 5 and Phase 6 implementations are in place with automated checks passing; their manual browser checks and clean commits remain. Phase 7 now implements chunking, Gemini embeddings stored in pgvector, owner-scoped retrieval across all saved PDFs, Gemini-grounded answers, validated citations, and temporary `/chat` UI. On 2026-12-25, the full backend suite passed 167 tests with 0 failures/errors/skips, and frontend lint/build passed. Phase 7 still needs a live browser/Gemini smoke test and a clean commit before closure. After Phase 7 closes, Phase 8 (bounded Study Coach agent) is next.
 
 ## Architecture sequence
 

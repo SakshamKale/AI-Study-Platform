@@ -28,6 +28,10 @@ import com.saksham.Aistudyplatform.service.SyllabusDocumentService;
 import com.saksham.Aistudyplatform.service.SyllabusExtractionService;
 import com.saksham.Aistudyplatform.service.SyllabusTopicSuggestionService;
 import com.saksham.Aistudyplatform.service.SyllabusUploadService;
+import com.saksham.Aistudyplatform.service.SyllabusChatService;
+import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
+import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
+import com.saksham.Aistudyplatform.dto.SyllabusCitation;
 
 @ExtendWith(MockitoExtension.class)
 class SyllabusControllerTest {
@@ -44,6 +48,9 @@ class SyllabusControllerTest {
     @Mock
     private SyllabusTopicSuggestionService syllabusTopicSuggestionService;
 
+    @Mock
+    private SyllabusChatService syllabusChatService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -53,7 +60,8 @@ class SyllabusControllerTest {
                         syllabusUploadService,
                         syllabusExtractionService,
                         syllabusDocumentService,
-                        syllabusTopicSuggestionService))
+                        syllabusTopicSuggestionService,
+                        syllabusChatService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -173,5 +181,46 @@ class SyllabusControllerTest {
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                         .content("{\"subject\":\"   \"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void chatReturnsAnswerWithPageCitations() throws Exception {
+        when(syllabusChatService.ask(eq(7L), any(SyllabusChatRequest.class)))
+                .thenReturn(new SyllabusChatResponse("Classes are templates for objects.",
+                        java.util.List.of(new SyllabusCitation("java.pdf", 2))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/syllabi/{id}/chat", 7L)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What are classes?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("Classes are templates for objects."))
+                .andExpect(jsonPath("$.citations[0].fileName").value("java.pdf"))
+                .andExpect(jsonPath("$.citations[0].pageNumber").value(2));
+    }
+
+    @Test
+    void blankChatQuestionIsRejectedBeforeCallingService() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/syllabi/{id}/chat", 7L)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void chatAcrossSavedPdfsReturnsAnswerAndFileCitations() throws Exception {
+        when(syllabusChatService.askAcrossAllDocuments(any(SyllabusChatRequest.class)))
+                .thenReturn(new SyllabusChatResponse("Answer from saved PDFs.",
+                        java.util.List.of(new SyllabusCitation("java.pdf", 3))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/syllabi/chat")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What is inheritance?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("Answer from saved PDFs."))
+                .andExpect(jsonPath("$.citations[0].fileName").value("java.pdf"))
+                .andExpect(jsonPath("$.citations[0].pageNumber").value(3));
     }
 }

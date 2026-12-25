@@ -13,7 +13,7 @@ The current product lets authenticated users create and manage private study top
 - Structured AI-generated notes (implemented in Phase 4)
 - Syllabus and PDF processing (Phase 5 completed: upload validation, page-aware extraction, bounded Gemini Vision OCR fallback for scanned/low-text PDF pages, persistence, syllabus-level Gemini topic suggestions, human review, explicit PDF safety limits, and retry after Gemini suggestion failure)
 - Quizzes and flashcards (Phase 6 implements manual and AI quiz/flashcard workflows, backend scoring and review history, and a topic-page tab UI; manual browser verification remains pending)
-- Grounded PDF chat with citations
+- Grounded chat across a user's saved PDFs with citations (Phase 7 implementation is present; live browser verification is pending)
 - A bounded study-coach agent
 - Moodle and calendar imports
 
@@ -21,7 +21,7 @@ The long-term goal is a reliable, measurable, production-ready AI study platform
 
 ## Current phase
 
-Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by the project owner. Phase 5 (syllabus PDF processing and topic suggestions) is implemented; automated backend and frontend checks pass, while retry-after-refresh browser verification remains pending. Phase 6 feature slices 1–5 are implemented: manual and Gemini-generated quizzes and flashcards, backend scoring and attempt/review history, and topic-page tabs for Notes, Quizzes, and Flashcards. The full backend suite and frontend lint/build pass. Manual browser verification and a clean commit remain before Phase 6 meets the project's completion criteria. RAG is planned for Phase 7.
+Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by the project owner. Phase 5 PDF processing and topic suggestions are implemented; retry-after-refresh browser verification and a clean commit remain. Phase 6 quiz and flashcard features are implemented; manual browser verification and a clean commit remain. Phase 7 RAG implementation is present: PDF text is chunked, embeddings are stored in pgvector, and authenticated chat searches all of the current user's saved PDFs and returns verified file/page citations. On 2026-12-25, all 167 backend tests and frontend lint/build passed. A live browser/Gemini smoke test and a clean commit remain before Phase 7 meets the project's completion criteria. Phase 8, the bounded Study Coach, is the next planned product phase after Phase 7 is closed.
 
 ## Engineering principles
 
@@ -39,6 +39,7 @@ Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by th
 |---|---|
 | Backend | Java 21, Spring Boot 4.1.2, Maven |
 | Data | PostgreSQL, Spring Data JPA, Hibernate |
+| Vector search | PostgreSQL pgvector extension; Gemini `gemini-embedding-2` vectors at 768 dimensions |
 | Backend security | Spring Security, BCrypt, JJWT |
 | PDF processing | Apache PDFBox 3.0.8 (validation and page-aware text extraction) |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
@@ -50,7 +51,7 @@ Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by th
 Read these before making project decisions:
 
 1. `../AI Study Platform Updated Roadmap (Product, AI Reliability, Scale) (1).docx` for the full 20-phase roadmap and guiding principles.
-2. `../phases/PHASE-1.md`, `PHASE-2.md`, and `PHASE-3.md` for preserved phase records.
+2. `phases/PHASE-1.md` through `phases/PHASE-7.md` for phase scope and implementation records.
 3. This `project-context/` folder for the current factual summary.
 4. The source code when documentation and code disagree.
 
