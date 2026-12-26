@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- The working tree contains uncommitted Phase 7 RAG implementation and documentation changes. Preserve these changes when preparing a future commit.
+- The working tree contains uncommitted Phase 8 backend and frontend implementation across the planner slices. Preserve these changes when preparing a future commit.
 
 ## What works now
 
@@ -10,6 +10,7 @@
 - **Phase 5:** Syllabus upload, bounded extraction/OCR, saved page text, Gemini topic suggestions, user review, and a saved-document retry path are implemented. Automated checks pass; browser verification of retry after refresh remains pending.
 - **Phase 6 Slices 1–5:** Manual and Gemini-generated quizzes/flashcards, backend quiz scoring and attempt history, rated flashcard review history, and the topic-page Notes/Quizzes/Flashcards tabs are implemented. AI quiz and flashcard generation use the newest owned saved note when available, otherwise topic/subject context. Model calls run outside database transactions; validated results are saved in short transactions. Automated backend and frontend checks pass. Manual browser verification remains pending, so Phase 6 is not marked complete.
 - **Phase 7:** PDF chunking, Gemini embeddings, pgvector storage/retrieval, multi-PDF grounded chat, citation mapping, and the `/chat` UI are implemented. The full backend suite (167 tests), frontend lint, and frontend build passed on 2026-12-25. Live browser/Gemini smoke verification and a clean commit remain, so Phase 7 is not yet closed.
+- **Phase 8:** Study planning is implemented end to end in the backend and local frontend. The coach reads owner-scoped topics, syllabus pages, and quiz attempt history, generates a validated schedule draft from an exam date and weekly availability, and does not save it until the user reviews and explicitly saves it. Saved plans can be listed, read, and deleted. On 2026-12-26, all 196 backend tests passed and frontend lint/build passed. Manual browser verification and a clean commit remain; Phase 8 is implemented but not yet closed under the repository completion rule.
 
 ### Backend
 
@@ -29,6 +30,8 @@
 - Authenticated Gemini topic suggestions at `POST /api/syllabi/{id}/suggest-topics`. The endpoint verifies syllabus ownership, closes the read query before external Gemini calls, skips blank pages and invalid individual model suggestions, merges duplicates, and fails if no usable suggestions remain. The frontend lets the user review and approve topics. If Gemini fails after upload, the document ID and subject stay in `sessionStorage` so the user can retry after refresh without re-uploading. Clearing retry state does not delete stored extracted text.
 - Phase 7 RAG persistence: `SyllabusDocumentService` saves page text and creates `SyllabusChunk` rows (1,000 characters per chunk with 150-character overlap). `SyllabusChunk.embedding` is a nullable `vector(768)` column. `GeminiEmbeddingClient` uses configured `gemini-embedding-2` embeddings in batches of 32. On the first chat, `SyllabusEmbeddingService` prepares missing embeddings for the user's saved PDFs; later requests reuse them.
 - Phase 7 RAG endpoints: `POST /api/syllabi/chat` searches across all PDFs owned by the authenticated user; `POST /api/syllabi/{id}/chat` remains available for one owned PDF. `SyllabusChatService` retrieves up to five nearest chunks through an email-scoped repository query, calls `GeminiSyllabusAnswerGenerator` with retrieved evidence, and maps only retrieved chunk IDs to PDF filename/page citations. Chat history is not persisted.
+- Phase 8 study plan endpoints: `POST /api/study-plans/draft` returns a validated, unsaved Gemini draft from the requested exam date and weekly availability, plus owner-scoped topics, extracted syllabus pages, and quiz attempt summaries. `POST /api/study-plans` saves a user-reviewed plan and its sessions. `GET /api/study-plans`, `GET /api/study-plans/{id}`, and `DELETE /api/study-plans/{id}` operate only on plans owned by the authenticated account. Session dates/times, availability boundaries, allowed topic references, and overlap are checked before returning an AI draft; saved session ranges and overlaps are checked by the service.
+- Phase 8 persistence: `study_plans` belongs to an `app_users` row; `study_plan_sessions` belongs to one plan. Saving the parent and its sessions is transactional, and deleting a plan removes its sessions through JPA cascade/orphan removal. The AI draft is never persisted automatically.
 
 ### Frontend
 
@@ -39,6 +42,7 @@
 - Responsive layout plus loading, empty, validation, and API-error states.
 - Local Next.js rewrite proxy to Spring Boot.
 - `/chat` offers temporary chat across all saved user PDFs. Responses show cited filenames and pages; leaving or refreshing clears the conversation.
+- `/study-plan` collects the exam date and weekly study windows, asks the backend for an unsaved draft, lets the user edit session dates, times, topic names, and goals or remove sessions, and saves only after the explicit “Save reviewed plan” action. It lists saved plans and supports deleting them. This page does not connect to Moodle or a calendar.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
 - The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
@@ -60,18 +64,21 @@ After Phase 6 Slice 1, the targeted Maven run passed 36 tests and the full backe
 
 On 2026-12-25, the Phase 7 full backend suite passed **167 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Frontend `npm run lint` and `npm run build` passed. The integration tests use mocked Gemini adapters; a live browser/Gemini smoke test across the owner's saved PDFs has not been recorded. `git diff --check` passed; Git printed only line-ending conversion warnings.
 
+On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. This includes authenticated study plan persistence, list/read/delete, and cross-user isolation tests; Gemini is mocked in automated tests. In `frontend/`, `npm run lint` and `npm run build` both passed, and the production build included `/study-plan`. The page has not yet been manually exercised in a browser with a live Gemini request.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
 - Subject deletion is intentionally omitted pending an explicit product decision on cascade-deleting all topics and notes under a subject.
 - Phase 5 retry-after-refresh browser verification and Phase 6 quiz/flashcard browser verification remain pending, along with clean commits for those phases.
 - Phase 7 is implemented and automated checks pass, but it is not closed until the live browser/Gemini smoke test and clean commit are completed.
+- Phase 8 implementation and automated verification are complete, but the phase is not closed until the owner reviews it in a browser and a clean commit exists. It does not create external calendar events or connect Moodle.
 - Permanent syllabus-to-subject association is not implemented. It is not required for Phase 7 because chat searches all saved PDFs owned by the authenticated user.
 - Manual browser verification of the new retry-after-refresh flow remains to be recorded.
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
-- A progress dashboard, Phase 8 agent, calendar, Moodle, caching, queue, and scaling features are not implemented.
+- Calendar event creation, Moodle connection, progress dashboard, caching, queue, and scaling features are not implemented.
 
 ## Next development task
 
-Next, run a live browser smoke test of `/chat` with at least two saved PDFs and Gemini, confirm an answer cites a relevant filename and page, and confirm an account with no saved PDFs receives the upload-first response. Then review and commit the Phase 7 work. Phase 5 retry-after-refresh and Phase 6 quiz/flashcard browser checks and commits also remain outstanding. Preserve existing working-tree changes when preparing commits.
+Next, manually verify `/study-plan` in a browser: generate a draft with a live Gemini key, edit a session, explicitly save it, refresh and confirm it remains listed, then verify delete. Then review and commit Phase 8. Separate earlier review/commit work remains for Phase 5, Phase 6, and Phase 7; preserve all existing working-tree changes when preparing commits.

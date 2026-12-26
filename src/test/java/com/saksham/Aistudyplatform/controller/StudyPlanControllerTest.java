@@ -1,0 +1,146 @@
+package com.saksham.Aistudyplatform.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.time.LocalTime;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.saksham.Aistudyplatform.dto.StudyPlanDraftRequest;
+import com.saksham.Aistudyplatform.dto.StudyPlanDraftResponse;
+import com.saksham.Aistudyplatform.dto.StudyPlanResponse;
+import com.saksham.Aistudyplatform.dto.StudyPlanSessionData;
+import com.saksham.Aistudyplatform.dto.StudyPlanSaveRequest;
+import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
+import com.saksham.Aistudyplatform.service.StudyPlanDraftService;
+import com.saksham.Aistudyplatform.service.StudyPlanService;
+
+@ExtendWith(MockitoExtension.class)
+class StudyPlanControllerTest {
+
+    @Mock private StudyPlanDraftService studyPlanDraftService;
+    @Mock private StudyPlanService studyPlanService;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(new StudyPlanController(studyPlanDraftService, studyPlanService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    @Test
+    void returnsPlanDraftForValidRequest() throws Exception {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        when(studyPlanDraftService.generateDraft(any())).thenReturn(new StudyPlanDraftResponse(examDate,
+                List.of(new StudyPlanSessionData(examDate.minusDays(1),
+                        java.time.LocalTime.of(17, 0), java.time.LocalTime.of(18, 0),
+                        "Java — Collections", "Review maps and sets"))));
+
+        mockMvc.perform(post("/api/study-plans/draft")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"examDate":"%s","weeklyAvailability":[
+                                  {"dayOfWeek":"MONDAY","startTime":"17:00:00","endTime":"19:00:00"}
+                                ]}
+                                """.formatted(examDate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.examDate").value(examDate.toString()))
+                .andExpect(jsonPath("$.sessions[0].topicName").value("Java — Collections"));
+
+        verify(studyPlanDraftService).generateDraft(any(StudyPlanDraftRequest.class));
+    }
+
+    @Test
+    void rejectsInvalidAvailabilityBeforeCallingService() throws Exception {
+        mockMvc.perform(post("/api/study-plans/draft")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"examDate":"%s","weeklyAvailability":[
+                                  {"dayOfWeek":"MONDAY","startTime":"19:00:00","endTime":"17:00:00"}
+                                ]}
+                                """.formatted(LocalDate.now().plusDays(10))))
+                .andExpect(status().isBadRequest());
+
+        verify(studyPlanDraftService, never()).generateDraft(any());
+    }
+
+    @Test
+    void explicitlySavesReviewedPlanAndReturnsCreatedResponse() throws Exception {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        when(studyPlanService.save(any())).thenReturn(new StudyPlanResponse(42L, examDate,
+                java.time.Instant.parse("2026-12-26T10:00:00Z"),
+                List.of(new StudyPlanSessionData(examDate.minusDays(1),
+                        LocalTime.of(17, 0), LocalTime.of(18, 0), "Java — Collections", "Review maps"))));
+
+        mockMvc.perform(post("/api/study-plans")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"examDate":"%s","sessions":[
+                                  {"studyDate":"%s","startTime":"17:00:00","endTime":"18:00:00",
+                                   "topicName":"Java — Collections","goal":"Review maps"}
+                                ]}
+                                """.formatted(examDate, examDate.minusDays(1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(42))
+                .andExpect(jsonPath("$.sessions[0].goal").value("Review maps"));
+
+        verify(studyPlanService).save(any(StudyPlanSaveRequest.class));
+    }
+
+    @Test
+    void rejectsInvalidSavedSessionBeforeCallingService() throws Exception {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        mockMvc.perform(post("/api/study-plans")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"examDate":"%s","sessions":[
+                                  {"studyDate":"%s","startTime":"18:00:00","endTime":"17:00:00",
+                                   "topicName":"Java — Collections","goal":"Review maps"}
+                                ]}
+                                """.formatted(examDate, examDate.minusDays(1))))
+                .andExpect(status().isBadRequest());
+
+        verify(studyPlanService, never()).save(any());
+    }
+
+    @Test
+    void listsAndReadsSavedPlans() throws Exception {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        StudyPlanResponse plan = new StudyPlanResponse(42L, examDate,
+                java.time.Instant.parse("2026-12-26T10:00:00Z"), List.of());
+        when(studyPlanService.listMine()).thenReturn(List.of(plan));
+        when(studyPlanService.getMine(42L)).thenReturn(plan);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/study-plans"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(42));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/study-plans/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.examDate").value(examDate.toString()));
+    }
+
+    @Test
+    void deletesSavedPlanWithNoContentResponse() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/study-plans/42"))
+                .andExpect(status().isNoContent());
+
+        verify(studyPlanService).deleteMine(42L);
+    }
+}

@@ -57,6 +57,32 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void studyPlanPrerequisiteMapsToBadRequestResponse() {
+        ResponseEntity<String> response = exceptionHandler.handleStudyPlanPrerequisite(
+                new StudyPlanPrerequisiteException("Add at least one topic first"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Add at least one topic first", response.getBody());
+    }
+
+    @Test
+    void invalidStudyPlanMapsToBadRequestResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleInvalidStudyPlan(new InvalidStudyPlanException("Sessions cannot overlap"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Sessions cannot overlap", response.getBody());
+    }
+
+    @Test
+    void missingStudyPlanMapsToNotFoundResponse() {
+        ResponseEntity<String> response = exceptionHandler.handleStudyPlanNotFound(new StudyPlanNotFoundException(8L));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals("Study plan not found: 8", response.getBody());
+    }
+
+    @Test
     void subjectNotFoundMapsToNotFoundResponse() {
         ResponseEntity<String> response = exceptionHandler
                 .handleSubjectNotFound(new SubjectNotFoundException("Java"));

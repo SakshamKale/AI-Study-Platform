@@ -13,5 +13,6 @@ public interface SyllabusDocumentRepository extends JpaRepository<SyllabusDocume
     @EntityGraph(attributePaths = "pages")
     Optional<SyllabusDocument> findByIdAndUserEmail(Long id, String email);
 
+    @EntityGraph(attributePaths = "pages")
     List<SyllabusDocument> findByUserEmailOrderByCreatedAtDesc(String email);
 }

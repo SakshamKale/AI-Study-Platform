@@ -1,0 +1,62 @@
+package com.saksham.Aistudyplatform.controller;
+
+import org.springframework.http.HttpStatus;
+import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.saksham.Aistudyplatform.dto.StudyPlanDraftRequest;
+import com.saksham.Aistudyplatform.dto.StudyPlanDraftResponse;
+import com.saksham.Aistudyplatform.dto.StudyPlanResponse;
+import com.saksham.Aistudyplatform.dto.StudyPlanSaveRequest;
+import com.saksham.Aistudyplatform.service.StudyPlanDraftService;
+import com.saksham.Aistudyplatform.service.StudyPlanService;
+
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/api/study-plans")
+public class StudyPlanController {
+
+    private final StudyPlanDraftService studyPlanDraftService;
+    private final StudyPlanService studyPlanService;
+
+    public StudyPlanController(StudyPlanDraftService studyPlanDraftService, StudyPlanService studyPlanService) {
+        this.studyPlanDraftService = studyPlanDraftService;
+        this.studyPlanService = studyPlanService;
+    }
+
+    @PostMapping("/draft")
+    @ResponseStatus(HttpStatus.OK)
+    public StudyPlanDraftResponse generateDraft(@Valid @RequestBody StudyPlanDraftRequest request) {
+        return studyPlanDraftService.generateDraft(request);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public StudyPlanResponse save(@Valid @RequestBody StudyPlanSaveRequest request) {
+        return studyPlanService.save(request);
+    }
+
+    @GetMapping
+    public List<StudyPlanResponse> listMine() {
+        return studyPlanService.listMine();
+    }
+
+    @GetMapping("/{id}")
+    public StudyPlanResponse getMine(@PathVariable Long id) {
+        return studyPlanService.getMine(id);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMine(@PathVariable Long id) {
+        studyPlanService.deleteMine(id);
+    }
+}

@@ -142,4 +142,24 @@ public ResponseEntity<String> handleValidationErrors(
                 .status(HttpStatus.GATEWAY_TIMEOUT)
                 .body("AI service timed out, please try again");
     }
+
+    @ExceptionHandler(StudyPlanPrerequisiteException.class)
+    public ResponseEntity<String> handleStudyPlanPrerequisite(StudyPlanPrerequisiteException ex) {
+        return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidStudyPlanException.class)
+    public ResponseEntity<String> handleInvalidStudyPlan(InvalidStudyPlanException ex) {
+        return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
+    @ExceptionHandler(StudyPlanNotFoundException.class)
+    public ResponseEntity<String> handleStudyPlanNotFound(StudyPlanNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+
+    @ExceptionHandler(StudyPlanOwnerNotFoundException.class)
+    public ResponseEntity<String> handleStudyPlanOwnerNotFound(StudyPlanOwnerNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ex.getMessage());
+    }
 }

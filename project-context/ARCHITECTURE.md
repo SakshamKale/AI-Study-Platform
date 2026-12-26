@@ -32,12 +32,12 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Package | Responsibility | Main classes |
 |---|---|---|
-| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController` |
-| `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, chunking, embedding preparation, and owner-scoped RAG retrieval/response mapping | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, `SyllabusUploadService`, `SyllabusExtractionService`, `SyllabusDocumentService`, `SyllabusChunkingService`, `SyllabusEmbeddingService`, `SyllabusTopicSuggestionService`, `SyllabusChatService`, `PdfBoxTextExtractor`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
-| `repository` | JPA database access, including owner-scoped nearest-vector search | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, `SyllabusDocumentRepository`, `SyllabusChunkRepository` |
-| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, `SyllabusDocument`, `SyllabusPage`, `SyllabusChunk` |
-| `ai` | Gemini note/quiz/flashcard/topic suggestion/OCR, embedding and PDF-answer adapters, plus shared `RestClient` timeout/retry behavior | `AiProperties`, `GeminiClientSupport`, `NoteGenerator`, `GeminiNoteGenerator`, `QuizGenerator`, `GeminiQuizGenerator`, `FlashcardGenerator`, `GeminiFlashcardGenerator`, `TopicSuggester`, `GeminiTopicSuggester`, `PdfPageOcrExtractor`, `GeminiPdfPageOcrExtractor`, `GeminiEmbeddingClient`, `SyllabusAnswerGenerator`, `GeminiSyllabusAnswerGenerator` |
-| `dto` | API request/response, validated AI payload, and syllabus extraction/suggestion/chat shapes | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse`, topic/note/quiz/flashcard DTOs, syllabus DTOs including `SyllabusChatRequest`, `SyllabusChatResponse`, `SyllabusCitation`, and `GeneratedSyllabusAnswer` |
+| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController`, `StudyPlanController` |
+| `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, RAG, owner-scoped study context, AI draft checks, and plan persistence | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, syllabus services, `StudyContextService`, `StudyPlanDraftService`, `StudyPlanService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `repository` | JPA database access, including owner-scoped nearest-vector search and study plan lookups | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, syllabus repositories, `StudyPlanRepository` |
+| `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, syllabus entities, `StudyPlan`, `StudyPlanSession` |
+| `ai` | Gemini note/quiz/flashcard/topic suggestion/OCR, embedding, PDF-answer and study-plan adapters, plus shared `RestClient` timeout/retry behavior | `AiProperties`, `GeminiClientSupport`, note/quiz/flashcard/topic/PDF adapters, `StudyPlanGenerator`, `GeminiStudyPlanGenerator` |
+| `dto` | API request/response and validated AI payloads for existing features and planner context/drafts/saved plans | Auth/topic/note/quiz/flashcard/syllabus DTOs, `StudyContextSnapshot`, `StudyPlanDraftRequest`, `StudyPlanDraftResponse`, `StudyPlanSaveRequest`, `StudyPlanSessionData`, `StudyPlanResponse`, generated study plan payloads |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
 | `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `QuizNotFoundException`, `FlashcardNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
 
@@ -49,6 +49,8 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
+| `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
+| `frontend/components/StudyPlanClient.tsx` | Exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
 | `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), syllabus PDF upload with inline alerts and AI topic-suggestion review, inline topic edit, and topic actions menu |
 | `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
@@ -56,7 +58,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/components/TopicDetailClient.tsx` | Client-side topic and importance controls, Notes/Quizzes/Flashcards tabs, subject back-link, and topic deletion interactions |
 | `frontend/components/QuizPanel.tsx` | Manual and AI quiz creation, taking/scoring, editing before the first attempt, deletion, and attempt history |
 | `frontend/components/FlashcardPanel.tsx` | Manual and AI flashcards, answer reveal, review ratings, edit/delete, and review history |
-| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, quizzes, flashcards, syllabus workflows, and PDF chat |
+| `frontend/lib/api.ts` | Typed browser requests for authentication, topics, notes, quizzes, flashcards, syllabus workflows, PDF chat, and study plans |
 | `frontend/lib/session.ts` | `sessionStorage` token and name helpers |
 | `frontend/next.config.ts` | Local API rewrite rule |
 
@@ -359,9 +361,64 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 - `GeminiTopicSuggesterTest`: structured suggestion parsing, prompt/header behavior, retries, timeout/rate-limit handling, malformed output, blank-page skipping, same-batch and cross-batch duplicate merging, invalid-item skipping, and all-invalid output rejection.
 - `SyllabusTopicSuggestionServiceTest`: owner check before Gemini, page mapping, subject normalization, and AI failure propagation.
 - `SyllabusTopicSuggestionFlowIntegrationTest`: real security-filter ownership check for suggestion requests with a mocked `TopicSuggester` (present; requires the PostgreSQL-backed Maven run).
+- `StudyContextServiceTest`, `StudyPlanDraftServiceTest`, and `GeminiStudyPlanGeneratorTest`: owner-context mapping, empty-context handling, schedule validation, topic/date/time/availability/overlap checks, structured response parsing, and invalid model output.
+- `StudyPlanServiceTest` and `StudyPlanControllerTest`: transactional save mapping, date/time/overlap validation, owner-scoped list/get/delete, and endpoint response statuses.
+- `StudyPlanFlowIntegrationTest`: real JWT filter-chain flow for plan save/list/get/delete, persistence of child sessions, and cross-user `404` isolation against PostgreSQL; Gemini is not called in this integration test.
 
 There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 agent/planner and later Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment modules remain planned. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Moodle/calendar, observability, CI, caching, background jobs, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented.
+
+## Phase 8 study planner
+
+### Study context and generation flow
+
+The planner reads only data belonging to the authenticated user. `StudyContextService` gathers topic names and importance flags, saved syllabus page text, and quiz attempt scores. It does not currently include notes, flashcard review history, external Moodle data, or calendar events.
+
+```text
+Browser sends exam date + weekly availability + JWT
+  -> POST /api/study-plans/draft
+  -> StudyPlanController calls StudyPlanDraftService
+  -> StudyContextService loads owner-scoped topics, syllabus pages, and quiz attempts
+  -> GeminiStudyPlanGenerator receives planning data as untrusted input
+  -> model returns structured session JSON
+  -> backend validates topic membership, date/time bounds, availability, and overlaps
+  -> browser displays an unsaved draft for user review/editing
+  -> user explicitly saves -> POST /api/study-plans
+  -> StudyPlanService transaction stores plan and sessions
+```
+
+The AI integration is one bounded generation request, not a tool-calling loop. Gemini cannot save a plan or trigger an external action. The server validates model output instead of relying on prompt wording.
+
+### Study plan API
+
+All endpoints require the existing JWT and use the email from the authenticated security context.
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/study-plans/draft` | Generate an unsaved schedule from `{ examDate, weeklyAvailability }`; return `{ examDate, sessions }` |
+| POST | `/api/study-plans` | Persist the reviewed `{ examDate, sessions }`; return the saved plan (`201 Created`) |
+| GET | `/api/study-plans` | List the current user's saved plans with sessions |
+| GET | `/api/study-plans/{id}` | Read one owned plan; missing or non-owned IDs return `404` |
+| DELETE | `/api/study-plans/{id}` | Delete one owned plan and its sessions (`204 No Content`) |
+
+Draft validation rejects empty or malformed output, unknown topic names, dates outside tomorrow through the day before the exam, sessions outside a matching weekday/time window, invalid time ranges, and overlaps. Saving validates that the exam date is future, session dates precede the exam and follow today, time ranges are valid, and sessions do not overlap. There is no update endpoint yet; the browser edits the draft before saving.
+
+### Database relationships
+
+```text
+app_users 1 ─── * study_plans
+study_plans 1 ─── * study_plan_sessions
+```
+
+`StudyPlan` maps to `study_plans` and contains the owner, exam date, creation time, and an ordered session collection. `StudyPlanSession` maps to `study_plan_sessions` and contains a date, start/end time, topic label, and study goal. The parent save is transactional; cascade and orphan removal delete child sessions with their plan. The feature reuses the current PostgreSQL database and adds no external calendar/Moodle integration.
+
+### Frontend flow and limits
+
+The `/study-plan` page asks for an exam date and one or more weekly availability windows. It displays generated sessions so the user can edit dates, times, topic labels, and goals or remove a session, then requires the separate **Save reviewed plan** action. Saved plans load from the backend after page refresh and can be deleted. The UI does not provide calendar export/sync, Moodle authorization, plan editing after save, user-selected syllabi, or chat history integration.
+
+### Verification
+
+On 2026-12-26, using JDK 23 and the configured local PostgreSQL database, the full backend suite passed 196 tests (0 failures, 0 errors, 0 skipped). The planner integration test uses real Spring Security and PostgreSQL persistence but mocks the Gemini adapter in automated tests. In `frontend/`, `npm run lint` and `npm run build` passed; the production build includes `/study-plan`. Live browser verification against Gemini and the local UI remains pending.

@@ -142,8 +142,10 @@ final class GeminiClientSupport {
                 return responseParser.apply(responseBody);
             } catch (RestClientResponseException exception) {
                 int status = exception.getStatusCode().value();
-                logger.warn("Gemini {} response failure (attempt {}/{}; status={}): {}",
-                        operationLabel, attempt, maxAttempts, status, exceptionType(exception));
+                String safeDetail = safeErrorMessage(exception.getResponseBodyAsString());
+                logger.warn("Gemini {} response failure (attempt {}/{}; status={}): {}{}",
+                        operationLabel, attempt, maxAttempts, status, exceptionType(exception),
+                        safeDetail.isEmpty() ? "" : " - " + safeDetail);
                 if ((status == 429 || status >= 500) && attempt < maxAttempts) {
                     waitBeforeRetry(aiProperties.getRetryDelayMs());
                     continue;
@@ -204,6 +206,20 @@ final class GeminiClientSupport {
             current = current.getCause();
         }
         return false;
+    }
+
+    private static String safeErrorMessage(String responseBody) {
+        if (!StringUtils.hasText(responseBody)) {
+            return "";
+        }
+        try {
+            JsonNode root = new ObjectMapper().readTree(responseBody);
+            String message = root.path("error").path("message").asText("");
+            String cleaned = message.replaceAll("\\s+", " ").trim();
+            return cleaned.length() <= 180 ? cleaned : cleaned.substring(0, 180) + "...";
+        } catch (JacksonException exception) {
+            return "";
+        }
     }
 
     private static String exceptionType(Throwable exception) {

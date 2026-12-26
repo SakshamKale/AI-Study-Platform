@@ -106,6 +106,19 @@ export type FlashcardReview = {
   rating: FlashcardRating;
   reviewedAt: string;
 };
+export type Weekday = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+export type StudyAvailabilityWindow = { dayOfWeek: Weekday; startTime: string; endTime: string };
+export type StudyPlanSession = {
+  studyDate: string;
+  startTime: string;
+  endTime: string;
+  topicName: string;
+  goal: string;
+};
+export type StudyPlanDraftInput = { examDate: string; weeklyAvailability: StudyAvailabilityWindow[] };
+export type StudyPlanDraft = { examDate: string; sessions: StudyPlanSession[] };
+export type StudyPlan = StudyPlanDraft & { id: number; createdAt: string };
+export type StudyPlanSaveInput = { examDate: string; sessions: StudyPlanSession[] };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -151,6 +164,13 @@ export const updateFlashcard = (token: string, flashcardId: number, input: Flash
 export const deleteFlashcard = (token: string, flashcardId: number) => request<void>(`/flashcards/${flashcardId}`, { method: "DELETE", headers: authHeaders(token) });
 export const reviewFlashcard = (token: string, flashcardId: number, rating: FlashcardRating) => request<FlashcardReview>(`/flashcards/${flashcardId}/reviews`, { method: "POST", headers: authHeaders(token), body: JSON.stringify({ rating }) });
 export const getFlashcardReviews = (token: string, flashcardId: number) => request<FlashcardReview[]>(`/flashcards/${flashcardId}/reviews`, { headers: authHeaders(token) });
+export const generateStudyPlanDraft = (token: string, input: StudyPlanDraftInput) =>
+  request<StudyPlanDraft>("/study-plans/draft", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const saveStudyPlan = (token: string, input: StudyPlanSaveInput) =>
+  request<StudyPlan>("/study-plans", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const getStudyPlans = (token: string) => request<StudyPlan[]>("/study-plans", { headers: authHeaders(token) });
+export const getStudyPlan = (token: string, id: number) => request<StudyPlan>(`/study-plans/${id}`, { headers: authHeaders(token) });
+export const deleteStudyPlan = (token: string, id: number) => request<void>(`/study-plans/${id}`, { method: "DELETE", headers: authHeaders(token) });
 export const createSyllabus = (token: string, file: File) => {
   const body = new FormData();
   body.append("file", file);
