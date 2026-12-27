@@ -106,6 +106,7 @@ export default function TopicsPage() {
           <div className="hero-actions">
             <Link className="button button-secondary" href="/study-plan">Make a study plan</Link>
             <Link className="button button-secondary" href="/chat">Ask your PDFs</Link>
+            <Link className="button button-secondary" href="/moodle">Connect Moodle</Link>
           </div>
         </section>
 

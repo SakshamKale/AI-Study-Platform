@@ -1,0 +1,110 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { DashboardHeader } from "@/components/DashboardHeader";
+import { checkMoodleConnection, MoodleConnectionCheck } from "@/lib/api";
+import { clearSession, getToken } from "@/lib/session";
+
+function isUnauthorized(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return normalized.includes("unauthorized") || normalized.includes("401");
+}
+
+export default function MoodleConnectionPage() {
+  const router = useRouter();
+  const [siteUrl, setSiteUrl] = useState("");
+  const [moodleToken, setMoodleToken] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<MoodleConnectionCheck | null>(null);
+
+  useEffect(() => {
+    if (!getToken()) router.replace("/login");
+  }, [router]);
+
+  async function checkConnection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    setChecking(true);
+    setError("");
+    setResult(null);
+    try {
+      const response = await checkMoodleConnection(token, siteUrl.trim(), moodleToken.trim());
+      setResult(response);
+      setMoodleToken("");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to check this Moodle site.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <DashboardHeader />
+      <main className="page">
+        <Link className="back-link" href="/topics">← Back to subjects</Link>
+        <section className="hero">
+          <div>
+            <p className="eyebrow">Read-only connection</p>
+            <h1>Connect Moodle</h1>
+            <p>
+              Enter a public HTTPS Moodle address and a web-service token. The token is checked
+              and then cleared. It is not saved.
+            </p>
+          </div>
+        </section>
+
+        {error && <div className="alert" role="alert">{error}</div>}
+        {result && (
+          <div className={result.ready ? "alert success" : "alert"} role="status">
+            <strong>{result.siteName}</strong>
+            <p>{result.message}</p>
+          </div>
+        )}
+
+        <form className="form" onSubmit={(event) => void checkConnection(event)}>
+          <div className="field">
+            <label htmlFor="moodle-url">Moodle site URL</label>
+            <input
+              id="moodle-url"
+              type="url"
+              inputMode="url"
+              placeholder="https://moodle.example.edu"
+              value={siteUrl}
+              onChange={(event) => setSiteUrl(event.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="moodle-token">Web-service token</label>
+            <input
+              id="moodle-token"
+              type="password"
+              autoComplete="off"
+              value={moodleToken}
+              onChange={(event) => setMoodleToken(event.target.value)}
+              required
+            />
+          </div>
+          <button className="button button-primary" type="submit" disabled={checking}>
+            {checking ? "Checking…" : "Check connection"}
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}

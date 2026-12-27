@@ -119,6 +119,14 @@ export type StudyPlanDraftInput = { examDate: string; weeklyAvailability: StudyA
 export type StudyPlanDraft = { examDate: string; sessions: StudyPlanSession[] };
 export type StudyPlan = StudyPlanDraft & { id: number; createdAt: string };
 export type StudyPlanSaveInput = { examDate: string; sessions: StudyPlanSession[] };
+export type MoodleConnectionCheck = {
+  siteUrl: string;
+  siteName: string;
+  ready: boolean;
+  downloadFiles: boolean;
+  missingFunctions: string[];
+  message: string;
+};
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -185,6 +193,12 @@ export const suggestSyllabusTopics = (token: string, documentId: number, subject
     method: "POST",
     headers: authHeaders(token),
     body: JSON.stringify({ subject }),
+  });
+export const checkMoodleConnection = (token: string, siteUrl: string, moodleToken: string) =>
+  request<MoodleConnectionCheck>("/moodle/connection-check", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ siteUrl, token: moodleToken }),
   });
 export const chatWithSavedPdfs = (token: string, question: string) =>
   request<SyllabusChatResponse>("/syllabi/chat", {

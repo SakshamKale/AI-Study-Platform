@@ -162,4 +162,14 @@ public ResponseEntity<String> handleValidationErrors(
     public ResponseEntity<String> handleStudyPlanOwnerNotFound(StudyPlanOwnerNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ex.getMessage());
     }
+
+    @ExceptionHandler(InvalidMoodleConnectionException.class)
+    public ResponseEntity<String> handleInvalidMoodleConnection(InvalidMoodleConnectionException ex) {
+        return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
+    @ExceptionHandler(MoodleUnavailableException.class)
+    public ResponseEntity<String> handleMoodleUnavailable(MoodleUnavailableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body("Moodle could not be reached");
+    }
 }
