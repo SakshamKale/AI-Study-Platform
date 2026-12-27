@@ -40,6 +40,7 @@ public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Lo
             select chunk
             from SyllabusChunk chunk
             where chunk.document.user.email = :email
+              and (chunk.document.sourceType is null or chunk.document.sourceType = 'UPLOAD')
               and chunk.embedding is not null
             order by cosine_distance(chunk.embedding, :queryEmbedding)
             """)

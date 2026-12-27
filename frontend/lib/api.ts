@@ -150,6 +150,7 @@ export type MoodleCourse = {
   summary: string;
   sections: MoodleSection[];
   unitTopics: string[];
+  files: { fileName: string; role: string; pageCount: number; characterCount: number }[];
 };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
 

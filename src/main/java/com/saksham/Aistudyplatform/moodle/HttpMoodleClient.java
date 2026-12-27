@@ -184,7 +184,8 @@ public class HttpMoodleClient implements MoodleClient {
                             module.path("name").asText(""),
                             module.path("modname").asText(""),
                             module.path("description").asText(""),
-                            module.path("url").asText("")));
+                            stripQuery(module.path("url").asText("")),
+                            readFiles(module.path("contents"))));
                 }
             }
             sections.add(new MoodleSectionSummary(
@@ -195,6 +196,103 @@ public class HttpMoodleClient implements MoodleClient {
                     List.copyOf(modules)));
         }
         return sections;
+    }
+
+    @Override
+    public byte[] downloadFile(String siteUrl, String token, String fileUrl) {
+        String currentUrl = moodleUrlValidator.validateDownloadUrl(siteUrl, fileUrl);
+        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+            HttpResponse<byte[]> response = postFile(currentUrl, token);
+            int status = response.statusCode();
+            if (status >= 300 && status < 400) {
+                String location = response.headers().firstValue("Location").orElse("");
+                if (location.isBlank()) {
+                    throw new InvalidMoodleConnectionException("Moodle file download returned an unsafe redirect");
+                }
+                String resolved = URI.create(currentUrl).resolve(location).toString();
+                currentUrl = moodleUrlValidator.validateDownloadUrl(siteUrl, resolved);
+                LOGGER.info("Moodle file download followed a redirect to host {}", URI.create(currentUrl).getHost());
+                continue;
+            }
+            if (status < 200 || status >= 300) {
+                LOGGER.warn("Moodle file download failed with HTTP status {}", status);
+                throw new MoodleUnavailableException("Moodle could not be reached");
+            }
+            byte[] body = response.body() == null ? new byte[0] : response.body();
+            if (body.length == 0) {
+                throw new MoodleUnavailableException("Moodle returned an empty file");
+            }
+            if (looksLikeMoodleError(body)) {
+                throw new InvalidMoodleConnectionException("Moodle did not allow this file download");
+            }
+            return body;
+        }
+        throw new InvalidMoodleConnectionException("Moodle file download redirected too many times");
+    }
+
+    private HttpResponse<byte[]> postFile(String fileUrl, String token) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(fileUrl))
+                .timeout(readTimeout)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("token=" + encode(token)))
+                .build();
+        try {
+            return httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new MoodleUnavailableException("Moodle request was interrupted", exception);
+        } catch (IOException exception) {
+            LOGGER.warn("Moodle file download failed: {}", exception.getClass().getSimpleName());
+            throw new MoodleUnavailableException("Moodle could not be reached", exception);
+        }
+    }
+
+    private List<MoodleFileSummary> readFiles(JsonNode contents) {
+        if (contents == null || !contents.isArray()) {
+            return List.of();
+        }
+        List<MoodleFileSummary> files = new ArrayList<>();
+        for (JsonNode content : contents) {
+            if (!"file".equals(content.path("type").asText("file"))) {
+                continue;
+            }
+            String fileName = content.path("filename").asText("");
+            String fileUrl = content.path("fileurl").asText("");
+            if (fileName.isBlank() || fileUrl.isBlank() || ".".equals(fileName) || "..".equals(fileName)) {
+                continue;
+            }
+            files.add(new MoodleFileSummary(
+                    fileName,
+                    fileUrl,
+                    content.path("filesize").asLong(0),
+                    content.path("mimetype").asText("")));
+        }
+        return List.copyOf(files);
+    }
+
+    private boolean looksLikeMoodleError(byte[] body) {
+        if (body.length > 2000 || body[0] != '{') {
+            return false;
+        }
+        String text = new String(body, StandardCharsets.UTF_8);
+        return text.contains("\"errorcode\"") || text.contains("\"exception\"");
+    }
+
+    private String stripQuery(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        int query = url.indexOf('?');
+        int fragment = url.indexOf('#');
+        int cut = url.length();
+        if (query >= 0) {
+            cut = Math.min(cut, query);
+        }
+        if (fragment >= 0) {
+            cut = Math.min(cut, fragment);
+        }
+        return url.substring(0, cut);
     }
 
     private JsonNode call(String siteUrl, String token, String function, String extraForm) {

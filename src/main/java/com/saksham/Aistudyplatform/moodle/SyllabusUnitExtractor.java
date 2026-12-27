@@ -36,6 +36,10 @@ public final class SyllabusUnitExtractor {
         return new SyllabusUnitResult(units, "");
     }
 
+    public static List<SyllabusUnit> extractFromText(String text) {
+        return parseUnits(text);
+    }
+
     private static SyllabusText findSyllabus(List<MoodleSectionSummary> sections) {
         if (sections == null) {
             return null;

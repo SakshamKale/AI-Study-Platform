@@ -70,8 +70,14 @@ class StudyContextServiceTest {
         attempt.setCorrectCount(4);
         attempt.setQuestionCount(5);
 
+        SyllabusDocument moodleNotes = new SyllabusDocument();
+        moodleNotes.setFileName("lecture.pdf");
+        moodleNotes.setSourceType("MOODLE");
+        moodleNotes.setFileRole("REFERENCE");
+
         when(topicRepository.findByUserEmail(OWNER_EMAIL)).thenReturn(List.of(topic));
-        when(syllabusDocumentRepository.findByUserEmailOrderByCreatedAtDesc(OWNER_EMAIL)).thenReturn(List.of(syllabus));
+        when(syllabusDocumentRepository.findByUserEmailOrderByCreatedAtDesc(OWNER_EMAIL))
+                .thenReturn(List.of(syllabus, moodleNotes));
         when(quizAttemptRepository.findByUserEmailOrderBySubmittedAtDesc(OWNER_EMAIL)).thenReturn(List.of(attempt));
 
         StudyContextSnapshot context = service.loadCurrentUserContext();
@@ -79,6 +85,7 @@ class StudyContextServiceTest {
         assertEquals("Java", context.topics().getFirst().subject());
         assertEquals("Collections", context.topics().getFirst().topic());
         assertEquals(true, context.topics().getFirst().important());
+        assertEquals(1, context.syllabi().size());
         assertEquals("java-syllabus.pdf", context.syllabi().getFirst().fileName());
         assertEquals(3, context.syllabi().getFirst().pages().getFirst().pageNumber());
         assertEquals("Collections are part of the Java syllabus.",

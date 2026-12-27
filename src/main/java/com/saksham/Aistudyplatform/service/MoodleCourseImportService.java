@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.moodle.MoodleClient;
 import com.saksham.Aistudyplatform.moodle.MoodleCourseSummary;
@@ -26,16 +27,19 @@ public class MoodleCourseImportService {
     private final MoodleClient moodleClient;
     private final MoodleCourseStore moodleCourseStore;
     private final MoodleUnitTopicService moodleUnitTopicService;
+    private final MoodleFileImportService moodleFileImportService;
 
     public MoodleCourseImportService(
             MoodleUrlValidator moodleUrlValidator,
             MoodleClient moodleClient,
             MoodleCourseStore moodleCourseStore,
-            MoodleUnitTopicService moodleUnitTopicService) {
+            MoodleUnitTopicService moodleUnitTopicService,
+            MoodleFileImportService moodleFileImportService) {
         this.moodleUrlValidator = moodleUrlValidator;
         this.moodleClient = moodleClient;
         this.moodleCourseStore = moodleCourseStore;
         this.moodleUnitTopicService = moodleUnitTopicService;
+        this.moodleFileImportService = moodleFileImportService;
     }
 
     public MoodleCourseImportResponse importCourses(MoodleConnectionCheckRequest request) {
@@ -65,16 +69,34 @@ public class MoodleCourseImportService {
                 contentsRead = false;
             }
             MoodleCourseResponse saved = moodleCourseStore.saveCourse(siteUrl, course, sections);
-            imported.add(withUnitTopics(saved, unitTopicsFor(saved, sections, contentsRead, course, skipped)));
+            MoodleFileImportService.MoodleFileImportResult files = contentsRead
+                    ? moodleFileImportService.importFiles(
+                            siteUrl,
+                            request.getToken(),
+                            saved.siteHost(),
+                            saved.moodleCourseId(),
+                            courseLabel(course),
+                            sections,
+                            siteInfo.downloadFiles())
+                    : new MoodleFileImportService.MoodleFileImportResult(
+                            moodleFileImportService.listFiles(saved.siteHost(), saved.moodleCourseId()),
+                            "",
+                            List.of());
+            skipped.addAll(files.skipped());
+            imported.add(withImportDetails(
+                    saved,
+                    unitTopicsFor(saved, sections, contentsRead, course, files.syllabusText(), skipped),
+                    files.files()));
         }
         return new MoodleCourseImportResponse(List.copyOf(imported), List.copyOf(skipped));
     }
 
     public List<MoodleCourseResponse> listCourses() {
         return moodleCourseStore.listOwnedCourses().stream()
-                .map(course -> withUnitTopics(
+                .map(course -> withImportDetails(
                         course,
-                        moodleUnitTopicService.listUnitNames(course.siteHost(), course.moodleCourseId())))
+                        moodleUnitTopicService.listUnitNames(course.siteHost(), course.moodleCourseId()),
+                        moodleFileImportService.listFiles(course.siteHost(), course.moodleCourseId())))
                 .toList();
     }
 
@@ -83,12 +105,17 @@ public class MoodleCourseImportService {
             List<MoodleSectionSummary> sections,
             boolean contentsRead,
             MoodleCourseSummary course,
+            String syllabusFileText,
             List<String> skipped) {
         if (!contentsRead) {
             return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
         }
         SyllabusUnitResult extraction = SyllabusUnitExtractor.extract(sections);
-        if (extraction.units().isEmpty()) {
+        List<com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor.SyllabusUnit> units = extraction.units();
+        if (units.isEmpty() && syllabusFileText != null && !syllabusFileText.isBlank()) {
+            units = SyllabusUnitExtractor.extractFromText(syllabusFileText);
+        }
+        if (units.isEmpty()) {
             skipped.add(courseLabel(course) + ": " + extraction.notice());
             return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
         }
@@ -96,10 +123,13 @@ public class MoodleCourseImportService {
                 saved.siteHost(),
                 saved.moodleCourseId(),
                 saved.subjectName(),
-                extraction.units());
+                units);
     }
 
-    private MoodleCourseResponse withUnitTopics(MoodleCourseResponse course, List<String> unitTopics) {
+    private MoodleCourseResponse withImportDetails(
+            MoodleCourseResponse course,
+            List<String> unitTopics,
+            List<MoodleImportedFileResponse> files) {
         return new MoodleCourseResponse(
                 course.id(),
                 course.siteHost(),
@@ -108,7 +138,8 @@ public class MoodleCourseImportService {
                 course.shortName(),
                 course.summary(),
                 course.sections(),
-                unitTopics);
+                unitTopics,
+                files);
     }
 
     private void requireReadAccess(MoodleSiteInfo siteInfo) {

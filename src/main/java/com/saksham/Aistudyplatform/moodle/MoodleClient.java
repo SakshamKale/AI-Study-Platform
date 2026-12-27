@@ -9,4 +9,6 @@ public interface MoodleClient {
     List<MoodleCourseSummary> getUserCourses(String siteUrl, String token, long userId);
 
     List<MoodleSectionSummary> getCourseContents(String siteUrl, String token, long courseId);
+
+    byte[] downloadFile(String siteUrl, String token, String fileUrl);
 }

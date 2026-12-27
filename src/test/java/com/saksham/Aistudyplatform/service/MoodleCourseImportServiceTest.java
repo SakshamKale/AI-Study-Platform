@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,9 @@ class MoodleCourseImportServiceTest {
     @Mock
     private MoodleUnitTopicService moodleUnitTopicService;
 
+    @Mock
+    private MoodleFileImportService moodleFileImportService;
+
     private MoodleCourseImportService service;
 
     @BeforeEach
@@ -51,7 +55,10 @@ class MoodleCourseImportServiceTest {
         MoodleUrlValidator validator = new MoodleUrlValidator(
                 host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")});
         service = new MoodleCourseImportService(
-                validator, moodleClient, moodleCourseStore, moodleUnitTopicService);
+                validator, moodleClient, moodleCourseStore, moodleUnitTopicService, moodleFileImportService);
+        lenient().when(moodleFileImportService.importFiles(any(), any(), any(), eq(12L), any(), any(), eq(true)))
+                .thenReturn(new MoodleFileImportService.MoodleFileImportResult(List.of(), "", List.of()));
+        lenient().when(moodleFileImportService.listFiles(any(), eq(12L))).thenReturn(List.of());
     }
 
     @Test
@@ -116,6 +123,35 @@ class MoodleCourseImportServiceTest {
     }
 
     @Test
+    void createsUnitTopicsFromExtractedSyllabusFileText() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(new MoodleCourseSummary(12, "JAVA", "Java Programming", "")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenReturn(List.of(new MoodleSectionSummary(
+                        4,
+                        1,
+                        "Resources",
+                        "",
+                        List.of(new MoodleModuleSummary(8, "Syllabus.pdf", "resource", "", "")))));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
+                .thenReturn(courseResponse());
+        when(moodleFileImportService.importFiles(any(), any(), any(), eq(12L), any(), any(), eq(true)))
+                .thenReturn(new MoodleFileImportService.MoodleFileImportResult(
+                        List.of(),
+                        "Unit 1: Introduction\nUnit 2: Collections",
+                        List.of()));
+        when(moodleUnitTopicService.saveUnits(eq("moodle.example.edu"), eq(12L), eq("Java Programming"), anyList()))
+                .thenReturn(List.of("Introduction", "Collections"));
+
+        MoodleCourseImportResponse response = service.importCourses(request());
+
+        assertEquals(List.of("Introduction", "Collections"), response.courses().get(0).unitTopics());
+        assertEquals(List.of(), response.skipped());
+    }
+
+    @Test
     void skipsCourseContentsFailureAndContinues() {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
                 .thenReturn(readySite());
@@ -145,7 +181,7 @@ class MoodleCourseImportServiceTest {
 
     private MoodleCourseResponse courseResponse() {
         return new MoodleCourseResponse(
-                1L, "moodle.example.edu", 12, "Java Programming", "JAVA", "Course summary", List.of(), List.of());
+                1L, "moodle.example.edu", 12, "Java Programming", "JAVA", "Course summary", List.of(), List.of(), List.of());
     }
 
     private MoodleSiteInfo readySite() {

@@ -166,8 +166,12 @@ Slice 3 reads syllabus text already returned by `core_course_get_contents`,
 extracts unit headings, and creates owner-scoped `Topic` rows under the course
 subject. A `moodle_topic_links` row stores the Moodle course id and unit key so
 a repeat import updates the same topic. Sections remain organization and do not
-become topics. File download, background import jobs, unit notes, and planner
-input are later slices. The Moodle token is not saved or logged.
+become topics. Slice 4 downloads supported PDF, DOCX, PPTX, and XLSX files from
+the verified Moodle host, extracts text, stores syllabus or reference roles on
+the existing document/page model, and chunks reference text. The token is sent
+in the POST body, not the file URL, and is not saved or logged. Existing chat
+and planner context ignore Moodle files until course-scoped unit chat. Background
+import jobs, unit notes, and planner input are later slices.
 
 The planned import flow validates a public HTTPS Moodle host, verifies a
 web-service token, and later starts an owner-scoped in-process job. The token
@@ -390,7 +394,7 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 file download, background jobs, unit study, and planner input remain future work, along with observability, CI, caching, scaling, and deployment. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 background jobs, unit study, and planner input remain future work, along with observability, CI, caching, scaling, and deployment. Permanent syllabus-to-subject association is not implemented.
 
 ## Phase 8 study planner
 
