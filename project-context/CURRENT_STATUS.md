@@ -81,7 +81,7 @@ On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors
 
 ## Phase 9 plan (not implemented)
 
-Phase 9 is one combined plan in `phases/PHASE-9.md`. It imports Moodle courses as subjects, uses syllabus units as topics, and keeps Moodle sections as organization and resource context. Supported files are extracted and split into syllabus context and reference chunks. An in-process job reports progress and discards the token when it finishes. Later slices add on-demand unit notes, course-scoped chat, typed planner input, and one timetable image. Plans still require the existing Save action. Voice input is deferred. No Moodle work has started.
+Phase 9 slice 1 connection check is merged. Slice 2 imports accessible Moodle courses as subject records and stores sections, activity names, and resource links as organization. It does not create syllabus-unit topics, download files, or save the Moodle token. Later slices remain unimplemented.
 
 ## Next development task
 

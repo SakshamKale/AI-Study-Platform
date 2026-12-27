@@ -127,6 +127,30 @@ export type MoodleConnectionCheck = {
   missingFunctions: string[];
   message: string;
 };
+export type MoodleModule = {
+  moodleModuleId: number;
+  name: string;
+  moduleType: string;
+  description: string;
+  resourceUrl: string;
+};
+export type MoodleSection = {
+  moodleSectionId: number;
+  position: number;
+  name: string;
+  summary: string;
+  modules: MoodleModule[];
+};
+export type MoodleCourse = {
+  id: number;
+  siteHost: string;
+  moodleCourseId: number;
+  subjectName: string;
+  shortName: string;
+  summary: string;
+  sections: MoodleSection[];
+};
+export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -194,6 +218,14 @@ export const suggestSyllabusTopics = (token: string, documentId: number, subject
     headers: authHeaders(token),
     body: JSON.stringify({ subject }),
   });
+export const importMoodleCourses = (token: string, siteUrl: string, moodleToken: string) =>
+  request<MoodleCourseImport>("/moodle/courses/import", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ siteUrl, token: moodleToken }),
+  });
+export const getMoodleCourses = (token: string) =>
+  request<MoodleCourse[]>("/moodle/courses", { headers: authHeaders(token) });
 export const checkMoodleConnection = (token: string, siteUrl: string, moodleToken: string) =>
   request<MoodleConnectionCheck>("/moodle/connection-check", {
     method: "POST",

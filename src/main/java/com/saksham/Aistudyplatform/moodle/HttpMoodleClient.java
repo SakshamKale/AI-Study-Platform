@@ -68,9 +68,16 @@ public class HttpMoodleClient implements MoodleClient {
     }
 
     private HttpResponse<String> postSiteInfo(String siteUrl, String token) {
+        return post(siteUrl, token, SITE_INFO_FUNCTION, "");
+    }
+
+    private HttpResponse<String> post(String siteUrl, String token, String function, String extraForm) {
         String body = "wstoken=" + encode(token)
-                + "&wsfunction=" + encode(SITE_INFO_FUNCTION)
+                + "&wsfunction=" + encode(function)
                 + "&moodlewsrestformat=json";
+        if (extraForm != null && !extraForm.isBlank()) {
+            body = body + "&" + extraForm;
+        }
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(siteUrl + "/webservice/rest/server.php"))
                 .timeout(readTimeout)
@@ -128,7 +135,102 @@ public class HttpMoodleClient implements MoodleClient {
         if (siteName.isBlank()) {
             throw new MoodleUnavailableException("Moodle returned an unreadable response");
         }
-        return new MoodleSiteInfo(siteName, readDownloadFiles(root), readFunctions(root));
+        return new MoodleSiteInfo(
+                siteName,
+                root.path("userid").asLong(0),
+                readDownloadFiles(root),
+                readFunctions(root));
+    }
+
+    @Override
+    public List<MoodleCourseSummary> getUserCourses(String siteUrl, String token, long userId) {
+        JsonNode root = call(siteUrl, token, "core_enrol_get_users_courses", "userid=" + userId);
+        if (!root.isArray()) {
+            throw new MoodleUnavailableException("Moodle returned an unreadable course list");
+        }
+        List<MoodleCourseSummary> courses = new ArrayList<>();
+        for (JsonNode course : root) {
+            long id = course.path("id").asLong(0);
+            if (id <= 0) {
+                continue;
+            }
+            courses.add(new MoodleCourseSummary(
+                    id,
+                    course.path("shortname").asText(""),
+                    course.path("fullname").asText(""),
+                    course.path("summary").asText("")));
+        }
+        return courses;
+    }
+
+    @Override
+    public List<MoodleSectionSummary> getCourseContents(String siteUrl, String token, long courseId) {
+        JsonNode root = call(siteUrl, token, "core_course_get_contents", "courseid=" + courseId);
+        if (!root.isArray()) {
+            throw new MoodleUnavailableException("Moodle returned unreadable course contents");
+        }
+        List<MoodleSectionSummary> sections = new ArrayList<>();
+        for (JsonNode section : root) {
+            List<MoodleModuleSummary> modules = new ArrayList<>();
+            JsonNode moduleNodes = section.path("modules");
+            if (moduleNodes.isArray()) {
+                for (JsonNode module : moduleNodes) {
+                    long moduleId = module.path("id").asLong(0);
+                    if (moduleId <= 0) {
+                        continue;
+                    }
+                    modules.add(new MoodleModuleSummary(
+                            moduleId,
+                            module.path("name").asText(""),
+                            module.path("modname").asText(""),
+                            module.path("description").asText(""),
+                            module.path("url").asText("")));
+                }
+            }
+            sections.add(new MoodleSectionSummary(
+                    section.path("id").asLong(0),
+                    section.path("section").asInt(sections.size()),
+                    section.path("name").asText(""),
+                    section.path("summary").asText(""),
+                    List.copyOf(modules)));
+        }
+        return sections;
+    }
+
+    private JsonNode call(String siteUrl, String token, String function, String extraForm) {
+        String currentUrl = siteUrl;
+        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+            HttpResponse<String> response = post(currentUrl, token, function, extraForm);
+            int status = response.statusCode();
+            if (status >= 300 && status < 400) {
+                currentUrl = redirectedSiteUrl(currentUrl, response);
+                continue;
+            }
+            if (status < 200 || status >= 300) {
+                LOGGER.warn("Moodle {} failed with HTTP status {}", function, status);
+                throw new MoodleUnavailableException("Moodle could not be reached");
+            }
+            return parseJson(response.body(), function);
+        }
+        throw new InvalidMoodleConnectionException("Moodle site redirected too many times");
+    }
+
+    private JsonNode parseJson(String body, String function) {
+        if (body == null || body.isBlank()) {
+            throw new MoodleUnavailableException("Moodle returned an empty response");
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(body);
+        } catch (RuntimeException exception) {
+            throw new MoodleUnavailableException("Moodle returned an unreadable response");
+        }
+        if (root.hasNonNull("exception") || root.hasNonNull("errorcode")) {
+            LOGGER.warn("Moodle rejected {}: {}", function, root.path("errorcode").asText(""));
+            throw new InvalidMoodleConnectionException(
+                    "Moodle rejected this token, or web services are not enabled for this site");
+        }
+        return root;
     }
 
     private boolean readDownloadFiles(JsonNode root) {

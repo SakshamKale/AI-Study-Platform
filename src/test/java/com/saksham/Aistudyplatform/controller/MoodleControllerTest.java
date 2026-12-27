@@ -21,6 +21,7 @@ import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
+import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 
 @ExtendWith(MockitoExtension.class)
 class MoodleControllerTest {
@@ -28,12 +29,15 @@ class MoodleControllerTest {
     @Mock
     private MoodleConnectionService moodleConnectionService;
 
+    @Mock
+    private MoodleCourseImportService moodleCourseImportService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new MoodleController(moodleConnectionService))
+                .standaloneSetup(new MoodleController(moodleConnectionService, moodleCourseImportService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
