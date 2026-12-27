@@ -15,13 +15,15 @@ The current product lets authenticated users create and manage private study top
 - Quizzes and flashcards (Phase 6 implements manual and AI quiz/flashcard workflows, backend scoring and review history, and a topic-page tab UI; manual browser verification remains pending)
 - Grounded chat across a user's saved PDFs with citations (Phase 7 implementation is present; live browser verification is pending)
 - A bounded study coach that reads the user's saved topics, saved syllabus pages, and quiz attempt history, drafts an exam schedule from the user's weekly availability, and waits for review before saving (Phase 8 implementation is present; manual browser verification and a clean commit remain)
-- Moodle and calendar imports
+- Moodle import and natural-language planner input are planned in Phase 9 (`phases/PHASE-9.md`): courses become subjects, syllabus units become topics, Moodle sections organize resources, and voice input is deferred. Calendar connection is not implemented.
 
 The long-term goal is a reliable, measurable, production-ready AI study platform, not merely a chatbot connected to an API.
 
 ## Current phase
 
 Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by the project owner. Phase 5 PDF processing and topic suggestions are implemented; retry-after-refresh browser verification and a clean commit remain. Phase 6 quiz and flashcard features are implemented; manual browser verification and a clean commit remain. Phase 7 RAG implementation is present: PDF text is chunked, embeddings are stored in pgvector, and authenticated chat searches all of the current user's saved PDFs and returns verified file/page citations. On 2026-12-25, all 167 backend tests and frontend lint/build passed. A live browser/Gemini smoke test and a clean commit remain before Phase 7 meets the project's completion criteria. Phase 8's backend context, Gemini draft, explicit save/read/delete APIs, and `/study-plan` UI are implemented. On 2026-12-26, the full backend suite passed 196 tests and frontend lint/build passed. Manual browser verification and a clean commit remain before Phase 8 is closed.
+
+Phase 9 is planned and not implemented. The combined eight-slice plan is recorded in `phases/PHASE-9.md`.
 
 ## Engineering principles
 
@@ -51,7 +53,7 @@ Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by th
 Read these before making project decisions:
 
 1. `../AI Study Platform Updated Roadmap (Product, AI Reliability, Scale) (1).docx` for the full 20-phase roadmap and guiding principles.
-2. `phases/PHASE-1.md` through `phases/PHASE-8.md` for phase scope and implementation records.
+2. `phases/PHASE-1.md` onward for phase scope and implementation records, including the planned `phases/PHASE-9.md`.
 3. This `project-context/` folder for the current factual summary.
 4. The source code when documentation and code disagree.
 

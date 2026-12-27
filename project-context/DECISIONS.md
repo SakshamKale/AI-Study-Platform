@@ -67,3 +67,12 @@
 - When pgvector indexes or asynchronous embedding jobs become necessary; current retrieval is implemented with pgvector, but index choice and embedding backfill performance need measured evidence.
 - Phase 5 document persistence shape: owner-scoped metadata and page rows (`syllabus_documents`, `syllabus_pages`) store extracted PDFBox/Gemini Vision text. Original PDF binaries are not stored; Phase 7 stores chunk text and embeddings in `syllabus_chunks`.
 - Phase 7 has 167 passing backend tests and passing frontend lint/build as of 2026-12-25. Live browser/Gemini verification and a clean commit remain before the phase is closed.
+- Phase 9 combined plan: courses become subjects, syllabus units become topics, and Moodle sections remain organization and resource context. Planner drafts still require the existing Save action. Voice technology, exact Moodle function settings, Office parser limits, and timetable image limits are decided when their slice is approved.
+
+## Planned Phase 9 decisions
+
+- Connect with a Moodle site URL and web-service token. Accept public HTTPS hosts only. Keep the token in memory during one import and discard it afterward.
+- Create topics from syllabus units under each Moodle course subject. Keep Moodle sections as organization and resource context. Repeated imports use stored Moodle ids and do not duplicate units or imported resources.
+- Extract PDF, DOCX, PPTX, and XLSX under the current safety limits. Syllabus text can enter the planner. Other files are chunked for course chat and are not embedded during import.
+- Run the import as an in-process job with progress and an imported/skipped report. Generate unit notes on demand. Retrieve unit-chat evidence from that course only.
+- Typed free-time text and one timetable image feed the existing unsaved draft and Save action. Voice input is deferred.
