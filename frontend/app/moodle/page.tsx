@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
-import { checkMoodleConnection, MoodleConnectionCheck } from "@/lib/api";
+import { checkMoodleConnection, getMoodleCourses, importMoodleCourses, MoodleConnectionCheck, MoodleCourse } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
 function isUnauthorized(message: string): boolean {
@@ -19,9 +19,19 @@ export default function MoodleConnectionPage() {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<MoodleConnectionCheck | null>(null);
+  const [courses, setCourses] = useState<MoodleCourse[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
-    if (!getToken()) router.replace("/login");
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    getMoodleCourses(token)
+      .then(setCourses)
+      .catch(() => setCourses([]));
   }, [router]);
 
   async function checkConnection(event: FormEvent<HTMLFormElement>) {
@@ -38,7 +48,6 @@ export default function MoodleConnectionPage() {
     try {
       const response = await checkMoodleConnection(token, siteUrl.trim(), moodleToken.trim());
       setResult(response);
-      setMoodleToken("");
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Unable to check this Moodle site.";
       if (isUnauthorized(message)) {
@@ -49,6 +58,33 @@ export default function MoodleConnectionPage() {
       setError(message);
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function importCourses() {
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    setImporting(true);
+    setError("");
+    setSkipped([]);
+    try {
+      const response = await importMoodleCourses(token, siteUrl.trim(), moodleToken.trim());
+      setCourses(response.courses);
+      setSkipped(response.skipped);
+      setMoodleToken("");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to import Moodle courses.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -100,10 +136,46 @@ export default function MoodleConnectionPage() {
               required
             />
           </div>
-          <button className="button button-primary" type="submit" disabled={checking}>
-            {checking ? "Checking…" : "Check connection"}
-          </button>
+          <div className="form-actions">
+            <button className="button button-primary" type="submit" disabled={checking || importing}>
+              {checking ? "Checking…" : "Check connection"}
+            </button>
+            <button className="button button-secondary" type="button" disabled={checking || importing} onClick={() => void importCourses()}>
+              {importing ? "Importing…" : "Import courses"}
+            </button>
+          </div>
         </form>
+
+        {skipped.length > 0 && (
+          <div className="alert" role="status">
+            {skipped.map((item) => <p key={item}>{item}</p>)}
+          </div>
+        )}
+        {courses.length > 0 && (
+          <section aria-label="Imported Moodle courses">
+            <h2>Imported courses</h2>
+            <p>Each course is stored as a subject. Sections organize the course and are not topics yet.</p>
+            {courses.map((course) => (
+              <article key={course.id}>
+                <h3>{course.subjectName}</h3>
+                <ul>
+                  {course.sections.map((section) => (
+                    <li key={`${course.id}-${section.moodleSectionId}`}>
+                      {section.name}
+                      {section.modules.length > 0 && (
+                        <ul>
+                          {section.modules.map((module) => (
+                            <li key={module.moodleModuleId}>{module.name}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </section>
+        )}
       </main>
     </div>
   );

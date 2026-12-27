@@ -1,0 +1,110 @@
+package com.saksham.Aistudyplatform.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.net.InetAddress;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
+import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
+import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
+import com.saksham.Aistudyplatform.exception.MoodleUnavailableException;
+import com.saksham.Aistudyplatform.moodle.MoodleClient;
+import com.saksham.Aistudyplatform.moodle.MoodleCourseSummary;
+import com.saksham.Aistudyplatform.moodle.MoodleSectionSummary;
+import com.saksham.Aistudyplatform.moodle.MoodleSiteInfo;
+import com.saksham.Aistudyplatform.moodle.MoodleUrlValidator;
+
+@ExtendWith(MockitoExtension.class)
+class MoodleCourseImportServiceTest {
+
+    @Mock
+    private MoodleClient moodleClient;
+
+    @Mock
+    private MoodleCourseStore moodleCourseStore;
+
+    private MoodleCourseImportService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        MoodleUrlValidator validator = new MoodleUrlValidator(
+                host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")});
+        service = new MoodleCourseImportService(validator, moodleClient, moodleCourseStore);
+    }
+
+    @Test
+    void mapsCourseToSubjectAndKeepsSectionsAsOrganization() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(new MoodleCourseSummary(12, "JAVA", "Java Programming", "Course summary")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenReturn(List.of(new MoodleSectionSummary(3, 1, "Week 1", "Intro", List.of())));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
+                .thenReturn(new MoodleCourseResponse(
+                        1L, "moodle.example.edu", 12, "Java Programming", "JAVA", "Course summary", List.of()));
+
+        MoodleCourseImportResponse response = service.importCourses(request());
+
+        assertEquals(1, response.courses().size());
+        assertEquals("Java Programming", response.courses().get(0).subjectName());
+        assertEquals(List.of(), response.skipped());
+        verify(moodleCourseStore).saveCourse(eq("https://moodle.example.edu"), any(), any());
+    }
+
+    @Test
+    void skipsCourseContentsFailureAndContinues() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(new MoodleCourseSummary(12, "JAVA", "Java Programming", "")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenThrow(new MoodleUnavailableException("Moodle could not be reached"));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), eq(List.of())))
+                .thenReturn(new MoodleCourseResponse(
+                        1L, "moodle.example.edu", 12, "Java Programming", "JAVA", "", List.of()));
+
+        MoodleCourseImportResponse response = service.importCourses(request());
+
+        assertEquals(1, response.courses().size());
+        assertEquals(1, response.skipped().size());
+    }
+
+    @Test
+    void rejectsImportWhenCourseReadFunctionsAreMissing() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(new MoodleSiteInfo("Campus Moodle", 7, true, List.of()));
+
+        assertThrows(InvalidMoodleConnectionException.class, () -> service.importCourses(request()));
+        verify(moodleClient, never()).getUserCourses(any(), any(), eq(7L));
+    }
+
+    private MoodleSiteInfo readySite() {
+        return new MoodleSiteInfo(
+                "Campus Moodle",
+                7,
+                true,
+                List.of("core_enrol_get_users_courses", "core_course_get_contents"));
+    }
+
+    private MoodleConnectionCheckRequest request() {
+        MoodleConnectionCheckRequest request = new MoodleConnectionCheckRequest();
+        request.setSiteUrl("https://moodle.example.edu");
+        request.setToken("token-value");
+        return request;
+    }
+}

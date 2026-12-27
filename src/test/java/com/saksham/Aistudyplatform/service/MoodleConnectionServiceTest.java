@@ -41,6 +41,7 @@ class MoodleConnectionServiceTest {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
                 .thenReturn(new MoodleSiteInfo(
                         "Campus Moodle",
+                        7,
                         true,
                         List.of("core_enrol_get_users_courses", "core_course_get_contents")));
 
@@ -55,7 +56,7 @@ class MoodleConnectionServiceTest {
     @Test
     void reportsMissingFunctionsWithoutSavingTheToken() {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
-                .thenReturn(new MoodleSiteInfo("Campus Moodle", true, List.of("core_enrol_get_users_courses")));
+                .thenReturn(new MoodleSiteInfo("Campus Moodle", 7, true, List.of("core_enrol_get_users_courses")));
 
         MoodleConnectionCheckResponse response = service.check(request());
 
