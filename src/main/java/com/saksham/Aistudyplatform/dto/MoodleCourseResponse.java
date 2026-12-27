@@ -9,5 +9,6 @@ public record MoodleCourseResponse(
         String subjectName,
         String shortName,
         String summary,
-        List<MoodleSectionResponse> sections) {
+        List<MoodleSectionResponse> sections,
+        List<String> unitTopics) {
 }

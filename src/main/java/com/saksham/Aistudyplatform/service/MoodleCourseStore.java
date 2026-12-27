@@ -110,7 +110,8 @@ public class MoodleCourseStore {
                 course.getSubjectName(),
                 course.getShortName(),
                 course.getSummary(),
-                sections);
+                sections,
+                List.of());
     }
 
     private String subjectName(MoodleCourseSummary courseSummary) {

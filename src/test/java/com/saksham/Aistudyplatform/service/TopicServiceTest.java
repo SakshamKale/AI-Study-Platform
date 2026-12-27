@@ -32,6 +32,7 @@ import com.saksham.Aistudyplatform.exception.SubjectAlreadyExistsException;
 import com.saksham.Aistudyplatform.exception.SubjectNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
+import com.saksham.Aistudyplatform.repository.MoodleTopicLinkRepository;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 
@@ -54,6 +55,9 @@ class TopicServiceTest {
 
     @Mock
     private FlashcardService flashcardService;
+
+    @Mock
+    private MoodleTopicLinkRepository moodleTopicLinkRepository;
 
     @InjectMocks
     private TopicService topicService;
@@ -214,11 +218,13 @@ class TopicServiceTest {
 
         topicService.deleteTopic(1L);
 
-        InOrder deletionOrder = inOrder(quizService, flashcardService, noteRepository, topicRepository);
+        InOrder deletionOrder = inOrder(
+                quizService, flashcardService, noteRepository, moodleTopicLinkRepository, topicRepository);
         deletionOrder.verify(quizService).quizzesForTopicCleanup(1L, USER_EMAIL);
         deletionOrder.verify(flashcardService).deleteFlashcardsForTopic(1L, USER_EMAIL);
         deletionOrder.verify(noteRepository)
                 .deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
+        deletionOrder.verify(moodleTopicLinkRepository).deleteByTopic_IdAndUser_Email(1L, USER_EMAIL);
         deletionOrder.verify(topicRepository).delete(topic);
     }
 
@@ -234,6 +240,7 @@ class TopicServiceTest {
         verifyNoInteractions(quizService);
         verifyNoInteractions(flashcardService);
         verify(noteRepository, never()).deleteByTopicIdAndUserEmail(1L, USER_EMAIL);
+        verify(moodleTopicLinkRepository, never()).deleteByTopic_IdAndUser_Email(1L, USER_EMAIL);
         verify(topicRepository, never()).delete(any(Topic.class));
     }
 

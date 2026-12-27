@@ -15,6 +15,7 @@ import com.saksham.Aistudyplatform.exception.SubjectAlreadyExistsException;
 import com.saksham.Aistudyplatform.exception.SubjectNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.AppUserRepository;
+import com.saksham.Aistudyplatform.repository.MoodleTopicLinkRepository;
 import com.saksham.Aistudyplatform.repository.NoteRepository;
 import com.saksham.Aistudyplatform.repository.TopicRepository;
 @Service
@@ -25,18 +26,21 @@ public class TopicService {
     private final NoteRepository noteRepository;
     private final QuizService quizService;
     private final FlashcardService flashcardService;
+    private final MoodleTopicLinkRepository moodleTopicLinkRepository;
 
     public TopicService(
             TopicRepository topicRepository,
             AppUserRepository appUserRepository,
             NoteRepository noteRepository,
             QuizService quizService,
-            FlashcardService flashcardService) {
+            FlashcardService flashcardService,
+            MoodleTopicLinkRepository moodleTopicLinkRepository) {
         this.topicRepository = topicRepository;
         this.appUserRepository = appUserRepository;
         this.noteRepository = noteRepository;
         this.quizService = quizService;
         this.flashcardService = flashcardService;
+        this.moodleTopicLinkRepository = moodleTopicLinkRepository;
     }
 
     public TopicResponse createTopic(TopicRequest request) {
@@ -144,6 +148,7 @@ public class TopicService {
     }
     flashcardService.deleteFlashcardsForTopic(id, email);
     noteRepository.deleteByTopicIdAndUserEmail(id, email);
+    moodleTopicLinkRepository.deleteByTopic_IdAndUser_Email(id, email);
     topicRepository.delete(topic);
 }
 
