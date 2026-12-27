@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- The working tree contains uncommitted Phase 8 backend and frontend implementation across the planner slices. Preserve these changes when preparing a future commit.
+- Git status was clean before this Phase 9 documentation update. Phase 8's manual browser verification and commit status remains as recorded below.
 
 ## What works now
 
@@ -78,6 +78,10 @@ On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
 - Calendar event creation, Moodle connection, progress dashboard, caching, queue, and scaling features are not implemented.
+
+## Phase 9 plan (not implemented)
+
+Phase 9 is one combined plan in `phases/PHASE-9.md`. It imports Moodle courses as subjects, uses syllabus units as topics, and keeps Moodle sections as organization and resource context. Supported files are extracted and split into syllabus context and reference chunks. An in-process job reports progress and discards the token when it finishes. Later slices add on-demand unit notes, course-scoped chat, typed planner input, and one timetable image. Plans still require the existing Save action. Voice input is deferred. No Moodle work has started.
 
 ## Next development task
 
