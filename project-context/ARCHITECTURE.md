@@ -158,24 +158,26 @@ attempt, and deletion. The Flashcards tab supports manual/AI creation, reveal,
 ratings, and review history. Quiz take responses omit correct answers, so the
 edit form asks the owner to choose the correct option again for each question.
 
-## Phase 9 planned architecture (not implemented)
+## Phase 9 Moodle import
 
-Phase 9 plans a read-only Moodle integration and a natural-language planner
-input. No Moodle client, import API, background import job, Office-file
-extractor, or request reader currently exists in the source tree.
+Phase 9 is a read-only Moodle integration and a natural-language planner input,
+recorded as eight slices in `phases/PHASE-9.md`. Slices 1 and 2 are merged.
+Slice 3 reads syllabus text already returned by `core_course_get_contents`,
+extracts unit headings, and creates owner-scoped `Topic` rows under the course
+subject. A `moodle_topic_links` row stores the Moodle course id and unit key so
+a repeat import updates the same topic. Sections remain organization and do not
+become topics. File download, background import jobs, unit notes, and planner
+input are later slices. The Moodle token is not saved or logged.
 
-The combined plan has eight slices, recorded in `phases/PHASE-9.md`. The import
-flow validates a public HTTPS Moodle host, verifies a web-service token, and
-starts an owner-scoped in-process job. The token stays in memory and is
-discarded when the job ends. A course becomes a subject string on `Topic`.
-Syllabus units become topics under that subject. Moodle sections remain
-organization and resource context and do not automatically become extra
-topics. Syllabus files provide unit context. Other supported PDF and Office
-files are extracted and chunked as reference material for course-scoped chat.
-Embeddings stay on the existing first-chat path. Unit notes use the unit name
-and syllabus topics. Typed planner text and one timetable image produce the
-existing unsaved draft, which the learner saves explicitly. Voice input is
-deferred.
+The planned import flow validates a public HTTPS Moodle host, verifies a
+web-service token, and later starts an owner-scoped in-process job. The token
+stays in memory and is discarded when the job ends. A course becomes a subject
+string on `Topic`. Syllabus units become topics under that subject. Syllabus
+files provide unit context. Other supported PDF and Office files are extracted
+and chunked as reference material for course-scoped chat. Embeddings stay on
+the existing first-chat path. Unit notes use the unit name and syllabus topics.
+Typed planner text and one timetable image produce the existing unsaved draft,
+which the learner saves explicitly. Voice input is deferred.
 
 ### Authenticated syllabus/PDF endpoints
 
@@ -388,7 +390,7 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Moodle import, Phase 9 background jobs, observability, CI, caching, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 file download, background jobs, unit study, and planner input remain future work, along with observability, CI, caching, scaling, and deployment. Permanent syllabus-to-subject association is not implemented.
 
 ## Phase 8 study planner
 

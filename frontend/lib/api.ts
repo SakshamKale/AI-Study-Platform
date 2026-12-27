@@ -149,6 +149,7 @@ export type MoodleCourse = {
   shortName: string;
   summary: string;
   sections: MoodleSection[];
+  unitTopics: string[];
 };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
 

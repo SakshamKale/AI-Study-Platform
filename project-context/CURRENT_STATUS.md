@@ -32,6 +32,7 @@
 - Phase 7 RAG endpoints: `POST /api/syllabi/chat` searches across all PDFs owned by the authenticated user; `POST /api/syllabi/{id}/chat` remains available for one owned PDF. `SyllabusChatService` retrieves up to five nearest chunks through an email-scoped repository query, calls `GeminiSyllabusAnswerGenerator` with retrieved evidence, and maps only retrieved chunk IDs to PDF filename/page citations. Chat history is not persisted.
 - Phase 8 study plan endpoints: `POST /api/study-plans/draft` returns a validated, unsaved Gemini draft from the requested exam date and weekly availability, plus owner-scoped topics, extracted syllabus pages, and quiz attempt summaries. `POST /api/study-plans` saves a user-reviewed plan and its sessions. `GET /api/study-plans`, `GET /api/study-plans/{id}`, and `DELETE /api/study-plans/{id}` operate only on plans owned by the authenticated account. Session dates/times, availability boundaries, allowed topic references, and overlap are checked before returning an AI draft; saved session ranges and overlaps are checked by the service.
 - Phase 8 persistence: `study_plans` belongs to an `app_users` row; `study_plan_sessions` belongs to one plan. Saving the parent and its sessions is transactional, and deleting a plan removes its sessions through JPA cascade/orphan removal. The AI draft is never persisted automatically.
+- Phase 9 Moodle endpoints: `POST /api/moodle/connection-check`, `POST /api/moodle/courses/import`, and `GET /api/moodle/courses`. Import stores owner-scoped courses and sections, then creates unit topics from syllabus text already returned by Moodle. The token is not saved. File download is not implemented.
 
 ### Frontend
 
@@ -43,6 +44,7 @@
 - Local Next.js rewrite proxy to Spring Boot.
 - `/chat` offers temporary chat across all saved user PDFs. Responses show cited filenames and pages; leaving or refreshing clears the conversation.
 - `/study-plan` collects the exam date and weekly study windows, asks the backend for an unsaved draft, lets the user edit session dates, times, topic names, and goals or remove sessions, and saves only after the explicit “Save reviewed plan” action. It lists saved plans and supports deleting them. This page does not connect to Moodle or a calendar.
+- `/moodle` checks a public HTTPS Moodle site, imports courses as subjects, lists sections as organization, and shows syllabus unit topics created by the import. The token field is cleared after import and is not stored.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
 - The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
@@ -77,11 +79,11 @@ On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors
 - Manual browser verification of the new retry-after-refresh flow remains to be recorded.
 - No frontend automated test suite exists.
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
-- Calendar event creation, Moodle connection, progress dashboard, caching, queue, and scaling features are not implemented.
+- Calendar event creation, progress dashboard, caching, queue, and scaling features are not implemented.
 
 ## Phase 9 plan (not implemented)
 
-Phase 9 slice 1 connection check is merged. Slice 2 imports accessible Moodle courses as subject records and stores sections, activity names, and resource links as organization. It does not create syllabus-unit topics, download files, or save the Moodle token. Later slices remain unimplemented.
+Phase 9 slices 1 and 2 are merged. Slice 3 detects a syllabus from Moodle module or section names, extracts unit headings from text Moodle already returned, and creates owner-scoped topics under the course subject. Repeat import updates the same unit topics by Moodle course id and unit key. Sections stay organization and do not become topics. Slice 3 does not download files, chunk text, or save the Moodle token. Later slices remain unimplemented.
 
 ## Next development task
 

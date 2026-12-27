@@ -154,10 +154,20 @@ export default function MoodleConnectionPage() {
         {courses.length > 0 && (
           <section aria-label="Imported Moodle courses">
             <h2>Imported courses</h2>
-            <p>Each course is stored as a subject. Sections organize the course and are not topics yet.</p>
+            <p>Each course is stored as a subject. Syllabus units become topics. Sections organize the course resources.</p>
             {courses.map((course) => (
               <article key={course.id}>
                 <h3>{course.subjectName}</h3>
+                {(course.unitTopics ?? []).length > 0 && (
+                  <div>
+                    <p>Unit topics</p>
+                    <ul>
+                      {course.unitTopics.map((topic) => (
+                        <li key={`${course.id}-${topic}`}>{topic}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <ul>
                   {course.sections.map((section) => (
                     <li key={`${course.id}-${section.moodleSectionId}`}>

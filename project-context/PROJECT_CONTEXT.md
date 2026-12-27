@@ -23,7 +23,7 @@ The long-term goal is a reliable, measurable, production-ready AI study platform
 
 Phase 4 (AI Notes Generation) is complete, including testing, as confirmed by the project owner. Phase 5 PDF processing and topic suggestions are implemented; retry-after-refresh browser verification and a clean commit remain. Phase 6 quiz and flashcard features are implemented; manual browser verification and a clean commit remain. Phase 7 RAG implementation is present: PDF text is chunked, embeddings are stored in pgvector, and authenticated chat searches all of the current user's saved PDFs and returns verified file/page citations. On 2026-12-25, all 167 backend tests and frontend lint/build passed. A live browser/Gemini smoke test and a clean commit remain before Phase 7 meets the project's completion criteria. Phase 8's backend context, Gemini draft, explicit save/read/delete APIs, and `/study-plan` UI are implemented. On 2026-12-26, the full backend suite passed 196 tests and frontend lint/build passed. Manual browser verification and a clean commit remain before Phase 8 is closed.
 
-Phase 9 is planned and not implemented. The combined eight-slice plan is recorded in `phases/PHASE-9.md`.
+Phase 9 follows the eight slices in `phases/PHASE-9.md`. Slices 1 and 2 are merged. Slice 3 creates syllabus-unit topics under each imported course subject. File download, background import, unit study, and planner input remain later slices.
 
 ## Engineering principles
 

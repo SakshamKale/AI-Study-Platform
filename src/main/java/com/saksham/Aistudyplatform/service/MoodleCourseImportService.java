@@ -14,6 +14,8 @@ import com.saksham.Aistudyplatform.moodle.MoodleCourseSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleSectionSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleSiteInfo;
 import com.saksham.Aistudyplatform.moodle.MoodleUrlValidator;
+import com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor;
+import com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor.SyllabusUnitResult;
 
 @Service
 public class MoodleCourseImportService {
@@ -23,14 +25,17 @@ public class MoodleCourseImportService {
     private final MoodleUrlValidator moodleUrlValidator;
     private final MoodleClient moodleClient;
     private final MoodleCourseStore moodleCourseStore;
+    private final MoodleUnitTopicService moodleUnitTopicService;
 
     public MoodleCourseImportService(
             MoodleUrlValidator moodleUrlValidator,
             MoodleClient moodleClient,
-            MoodleCourseStore moodleCourseStore) {
+            MoodleCourseStore moodleCourseStore,
+            MoodleUnitTopicService moodleUnitTopicService) {
         this.moodleUrlValidator = moodleUrlValidator;
         this.moodleClient = moodleClient;
         this.moodleCourseStore = moodleCourseStore;
+        this.moodleUnitTopicService = moodleUnitTopicService;
     }
 
     public MoodleCourseImportResponse importCourses(MoodleConnectionCheckRequest request) {
@@ -50,20 +55,60 @@ public class MoodleCourseImportService {
                 break;
             }
             index++;
+            boolean contentsRead = true;
             List<MoodleSectionSummary> sections;
             try {
                 sections = moodleClient.getCourseContents(siteUrl, request.getToken(), course.id());
             } catch (RuntimeException exception) {
                 skipped.add(courseLabel(course) + ": course contents could not be read.");
                 sections = List.of();
+                contentsRead = false;
             }
-            imported.add(moodleCourseStore.saveCourse(siteUrl, course, sections));
+            MoodleCourseResponse saved = moodleCourseStore.saveCourse(siteUrl, course, sections);
+            imported.add(withUnitTopics(saved, unitTopicsFor(saved, sections, contentsRead, course, skipped)));
         }
         return new MoodleCourseImportResponse(List.copyOf(imported), List.copyOf(skipped));
     }
 
     public List<MoodleCourseResponse> listCourses() {
-        return moodleCourseStore.listOwnedCourses();
+        return moodleCourseStore.listOwnedCourses().stream()
+                .map(course -> withUnitTopics(
+                        course,
+                        moodleUnitTopicService.listUnitNames(course.siteHost(), course.moodleCourseId())))
+                .toList();
+    }
+
+    private List<String> unitTopicsFor(
+            MoodleCourseResponse saved,
+            List<MoodleSectionSummary> sections,
+            boolean contentsRead,
+            MoodleCourseSummary course,
+            List<String> skipped) {
+        if (!contentsRead) {
+            return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
+        }
+        SyllabusUnitResult extraction = SyllabusUnitExtractor.extract(sections);
+        if (extraction.units().isEmpty()) {
+            skipped.add(courseLabel(course) + ": " + extraction.notice());
+            return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
+        }
+        return moodleUnitTopicService.saveUnits(
+                saved.siteHost(),
+                saved.moodleCourseId(),
+                saved.subjectName(),
+                extraction.units());
+    }
+
+    private MoodleCourseResponse withUnitTopics(MoodleCourseResponse course, List<String> unitTopics) {
+        return new MoodleCourseResponse(
+                course.id(),
+                course.siteHost(),
+                course.moodleCourseId(),
+                course.subjectName(),
+                course.shortName(),
+                course.summary(),
+                course.sections(),
+                unitTopics);
     }
 
     private void requireReadAccess(MoodleSiteInfo siteInfo) {
