@@ -10,5 +10,6 @@ public record MoodleCourseResponse(
         String shortName,
         String summary,
         List<MoodleSectionResponse> sections,
-        List<String> unitTopics) {
+        List<String> unitTopics,
+        List<MoodleImportedFileResponse> files) {
 }

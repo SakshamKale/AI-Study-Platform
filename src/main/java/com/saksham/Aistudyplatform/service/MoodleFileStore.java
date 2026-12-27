@@ -1,0 +1,107 @@
+package com.saksham.Aistudyplatform.service;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
+import com.saksham.Aistudyplatform.dto.SyllabusPageResponse;
+import com.saksham.Aistudyplatform.entity.AppUser;
+import com.saksham.Aistudyplatform.entity.SyllabusChunk;
+import com.saksham.Aistudyplatform.entity.SyllabusDocument;
+import com.saksham.Aistudyplatform.entity.SyllabusPage;
+import com.saksham.Aistudyplatform.repository.AppUserRepository;
+import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
+
+@Service
+public class MoodleFileStore {
+
+    private final SyllabusDocumentRepository syllabusDocumentRepository;
+    private final AppUserRepository appUserRepository;
+    private final SyllabusChunkingService syllabusChunkingService;
+
+    public MoodleFileStore(
+            SyllabusDocumentRepository syllabusDocumentRepository,
+            AppUserRepository appUserRepository,
+            SyllabusChunkingService syllabusChunkingService) {
+        this.syllabusDocumentRepository = syllabusDocumentRepository;
+        this.appUserRepository = appUserRepository;
+        this.syllabusChunkingService = syllabusChunkingService;
+    }
+
+    @Transactional
+    public MoodleImportedFileResponse saveExtractedFile(
+            String siteHost,
+            long moodleCourseId,
+            long moodleModuleId,
+            String fileName,
+            String contentType,
+            long sizeBytes,
+            String role,
+            List<SyllabusPageResponse> pages) {
+        String email = currentEmail();
+        AppUser user = appUserRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+        SyllabusDocument document = syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdAndMoodleModuleIdAndFileName(
+                        email, "MOODLE", siteHost, moodleCourseId, moodleModuleId, fileName)
+                .orElseGet(SyllabusDocument::new);
+
+        List<SyllabusPage> savedPages = new ArrayList<>();
+        long characterCount = 0;
+        for (SyllabusPageResponse pageResponse : pages) {
+            SyllabusPage page = new SyllabusPage();
+            page.setPageNumber(pageResponse.getPageNumber());
+            String text = pageResponse.getText() == null ? "" : pageResponse.getText();
+            page.setText(text);
+            savedPages.add(page);
+            characterCount += text.length();
+        }
+
+        document.setUser(user);
+        document.setFileName(fileName);
+        document.setContentType(contentType);
+        document.setSizeBytes(sizeBytes);
+        document.setPageCount(savedPages.size());
+        document.setCharacterCount(characterCount);
+        document.setSourceType("MOODLE");
+        document.setFileRole(role);
+        document.setMoodleSiteHost(siteHost);
+        document.setMoodleCourseId(moodleCourseId);
+        document.setMoodleModuleId(moodleModuleId);
+        document.replacePages(savedPages);
+        if ("REFERENCE".equals(role)) {
+            List<SyllabusChunk> chunks = syllabusChunkingService.chunkPages(document.getPages());
+            document.replaceChunks(chunks);
+        } else {
+            document.replaceChunks(List.of());
+        }
+        SyllabusDocument saved = syllabusDocumentRepository.save(document);
+        return new MoodleImportedFileResponse(
+                saved.getFileName(),
+                saved.getFileRole(),
+                saved.getPageCount(),
+                saved.getCharacterCount());
+    }
+
+    @Transactional(readOnly = true)
+    public List<MoodleImportedFileResponse> listFiles(String siteHost, long moodleCourseId) {
+        return syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        currentEmail(), "MOODLE", siteHost, moodleCourseId)
+                .stream()
+                .map(document -> new MoodleImportedFileResponse(
+                        document.getFileName(),
+                        document.getFileRole(),
+                        document.getPageCount(),
+                        document.getCharacterCount()))
+                .toList();
+    }
+
+    private String currentEmail() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+}

@@ -43,6 +43,7 @@ public class StudyContextService {
                 .toList();
         List<StudySyllabusContext> syllabi = syllabusDocumentRepository
                 .findByUserEmailOrderByCreatedAtDesc(email).stream()
+                .filter(SyllabusDocument::isUploadedDocument)
                 .map(this::toSyllabusContext)
                 .toList();
         List<StudyQuizPerformanceContext> quizAttempts = quizAttemptRepository

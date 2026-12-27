@@ -79,7 +79,7 @@ public class MoodleCourseStore {
                 module.setName(limit(moduleSummary.name(), 255, "Activity"));
                 module.setModuleType(limit(moduleSummary.moduleType(), 100, "unknown"));
                 module.setDescription(limit(moduleSummary.description(), 4000, ""));
-                module.setResourceUrl(limit(moduleSummary.resourceUrl(), 1000, ""));
+                module.setResourceUrl(limit(stripQuery(moduleSummary.resourceUrl()), 1000, ""));
                 section.addModule(module);
             }
             saved.add(section);
@@ -111,7 +111,24 @@ public class MoodleCourseStore {
                 course.getShortName(),
                 course.getSummary(),
                 sections,
+                List.of(),
                 List.of());
+    }
+
+    private String stripQuery(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        int query = url.indexOf('?');
+        int fragment = url.indexOf('#');
+        int cut = url.length();
+        if (query >= 0) {
+            cut = Math.min(cut, query);
+        }
+        if (fragment >= 0) {
+            cut = Math.min(cut, fragment);
+        }
+        return url.substring(0, cut);
     }
 
     private String subjectName(MoodleCourseSummary courseSummary) {

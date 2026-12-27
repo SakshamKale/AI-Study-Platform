@@ -53,4 +53,20 @@ class MoodleUrlValidatorTest {
         assertThrows(InvalidMoodleConnectionException.class,
                 () -> validator.validateAndNormalize("https://moodle.example.edu?wstoken=secret"));
     }
+
+    @Test
+    void stripsTheTokenFromAMoodleFileUrl() {
+        assertEquals(
+                "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/syllabus.pdf",
+                validator.validateDownloadUrl(
+                        "https://moodle.example.edu",
+                        "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/syllabus.pdf?token=secret"));
+    }
+
+    @Test
+    void rejectsAFileUrlOnAnotherHost() {
+        assertThrows(InvalidMoodleConnectionException.class, () -> validator.validateDownloadUrl(
+                "https://moodle.example.edu",
+                "https://files.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/notes.pdf"));
+    }
 }

@@ -18,6 +18,37 @@ public class MoodleUrlValidator {
         this.hostAddressResolver = hostAddressResolver;
     }
 
+    public String validateDownloadUrl(String siteUrl, String fileUrl) {
+        String normalizedSite = validateAndNormalize(siteUrl);
+        if (fileUrl == null || fileUrl.isBlank()) {
+            throw new InvalidMoodleConnectionException("Moodle file URL is missing");
+        }
+        URI fileUri;
+        try {
+            fileUri = URI.create(fileUrl.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidMoodleConnectionException("Moodle file URL is not valid");
+        }
+        if (!"https".equalsIgnoreCase(fileUri.getScheme())) {
+            throw new InvalidMoodleConnectionException("Moodle file URL must use HTTPS");
+        }
+        if (fileUri.getUserInfo() != null) {
+            throw new InvalidMoodleConnectionException("Moodle file URL must not include a username or password");
+        }
+        String siteHost = URI.create(normalizedSite).getHost();
+        if (fileUri.getHost() == null || !siteHost.equalsIgnoreCase(fileUri.getHost())) {
+            throw new InvalidMoodleConnectionException("Moodle file URL must stay on the connected Moodle host");
+        }
+        String path = fileUri.getPath() == null ? "" : fileUri.getPath();
+        if (!path.contains("/pluginfile.php/")) {
+            throw new InvalidMoodleConnectionException("Moodle file URL is not a downloadable course file");
+        }
+        rejectPrivateAddresses(fileUri.getHost().toLowerCase(Locale.ROOT));
+        int port = fileUri.getPort();
+        String authority = port == -1 ? fileUri.getHost().toLowerCase(Locale.ROOT) : fileUri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
+        return "https://" + authority + path;
+    }
+
     public String validateAndNormalize(String siteUrl) {
         if (siteUrl == null || siteUrl.isBlank()) {
             throw new InvalidMoodleConnectionException("A Moodle site URL is required");

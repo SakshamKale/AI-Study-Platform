@@ -45,7 +45,9 @@ public class SyllabusEmbeddingService {
 
     public boolean prepareAllDocumentsForChat() {
         String email = authenticatedEmail();
-        List<SyllabusDocument> documents = syllabusDocumentRepository.findByUserEmailOrderByCreatedAtDesc(email);
+        List<SyllabusDocument> documents = syllabusDocumentRepository.findByUserEmailOrderByCreatedAtDesc(email).stream()
+                .filter(SyllabusDocument::isUploadedDocument)
+                .toList();
         for (SyllabusDocument document : documents) {
             embedMissingChunks(document, email);
         }

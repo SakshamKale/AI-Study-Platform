@@ -46,6 +46,21 @@ public class SyllabusDocument {
     @Column(name = "character_count", nullable = false)
     private long characterCount;
 
+    @Column(name = "source_type", length = 20, columnDefinition = "varchar(20) not null default 'UPLOAD'")
+    private String sourceType = "UPLOAD";
+
+    @Column(name = "file_role", length = 20)
+    private String fileRole;
+
+    @Column(name = "moodle_site_host", length = 255)
+    private String moodleSiteHost;
+
+    @Column(name = "moodle_course_id")
+    private Long moodleCourseId;
+
+    @Column(name = "moodle_module_id")
+    private Long moodleModuleId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -106,6 +121,64 @@ public class SyllabusDocument {
 
     public long getCharacterCount() {
         return characterCount;
+    }
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
+    }
+
+    public String getFileRole() {
+        return fileRole;
+    }
+
+    public void setFileRole(String fileRole) {
+        this.fileRole = fileRole;
+    }
+
+    public String getMoodleSiteHost() {
+        return moodleSiteHost;
+    }
+
+    public void setMoodleSiteHost(String moodleSiteHost) {
+        this.moodleSiteHost = moodleSiteHost;
+    }
+
+    public Long getMoodleCourseId() {
+        return moodleCourseId;
+    }
+
+    public void setMoodleCourseId(Long moodleCourseId) {
+        this.moodleCourseId = moodleCourseId;
+    }
+
+    public Long getMoodleModuleId() {
+        return moodleModuleId;
+    }
+
+    public void setMoodleModuleId(Long moodleModuleId) {
+        this.moodleModuleId = moodleModuleId;
+    }
+
+    public boolean isUploadedDocument() {
+        return sourceType == null || sourceType.isBlank() || "UPLOAD".equals(sourceType);
+    }
+
+    public void replacePages(List<SyllabusPage> replacement) {
+        pages.clear();
+        for (SyllabusPage page : replacement) {
+            addPage(page);
+        }
+    }
+
+    public void replaceChunks(List<SyllabusChunk> replacement) {
+        chunks.clear();
+        for (SyllabusChunk chunk : replacement) {
+            addChunk(chunk);
+        }
     }
 
     public void setCharacterCount(long characterCount) {
