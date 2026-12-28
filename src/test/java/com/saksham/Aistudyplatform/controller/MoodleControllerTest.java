@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.saksham.Aistudyplatform.dto.MoodleAvailableCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
@@ -95,6 +96,22 @@ class MoodleControllerTest {
     }
 
     @Test
+    void availableCoursesDoNotReturnTheToken() throws Exception {
+        when(moodleCourseImportService.listAvailableCourses(any())).thenReturn(List.of(
+                new MoodleAvailableCourseResponse(12L, "Java Programming", "JAVA")));
+
+        mockMvc.perform(post("/api/moodle/courses/available")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteUrl":"https://moodle.example.edu","token":"secret-token"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].moodleCourseId").value(12))
+                .andExpect(jsonPath("$[0].fullName").value("Java Programming"))
+                .andExpect(jsonPath("$[0].token").doesNotExist());
+    }
+
+    @Test
     void startImportReturnsJobWithoutTheToken() throws Exception {
         when(moodleImportJobService.start(any())).thenReturn(new MoodleImportJobResponse(
                 4L, "QUEUED", 0, 0, 0, "Waiting to start", 0, List.of(), null));
@@ -102,12 +119,22 @@ class MoodleControllerTest {
         mockMvc.perform(post("/api/moodle/imports")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"siteUrl":"https://moodle.example.edu","token":"secret-token"}
+                                {"siteUrl":"https://moodle.example.edu","token":"secret-token","courseIds":[12]}
                                 """))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.status").value("QUEUED"))
                 .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void startImportRequiresAChosenCourse() throws Exception {
+        mockMvc.perform(post("/api/moodle/imports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteUrl":"https://moodle.example.edu","token":"secret-token","courseIds":[]}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

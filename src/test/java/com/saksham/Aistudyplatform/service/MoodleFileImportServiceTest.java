@@ -56,6 +56,7 @@ class MoodleFileImportServiceTest {
         when(moodleFileStore.saveExtractedFile(
                 eq("moodle.example.edu"), eq(12L), anyLong(), any(), any(), anyLong(), any(), any()))
                 .thenAnswer(invocation -> new MoodleImportedFileResponse(
+                        1L,
                         invocation.getArgument(3),
                         invocation.getArgument(6),
                         1,
@@ -77,6 +78,84 @@ class MoodleFileImportServiceTest {
         assertEquals(List.of(), result.skipped());
         verify(moodleFileStore).saveExtractedFile(
                 eq("moodle.example.edu"), eq(12L), eq(9L), eq("notes.docx"), any(), anyLong(), eq("REFERENCE"), any());
+    }
+
+    @Test
+    void importsASupportedPdfIncludingANameWithSpaces() {
+        when(moodleClient.downloadFile(eq("https://moodle.example.edu"), eq("token-value"), any()))
+                .thenReturn("%PDF-1.4 notes".getBytes());
+        when(syllabusExtractionService.extract(any()))
+                .thenReturn(new com.saksham.Aistudyplatform.dto.SyllabusExtractionResponse(
+                        "Java Practical Notes.pdf", "application/pdf", 14, 1, 20,
+                        List.of(new com.saksham.Aistudyplatform.dto.SyllabusPageResponse(1, "Practical notes"))));
+        when(moodleFileStore.saveExtractedFile(
+                eq("moodle.example.edu"), eq(12L), eq(4L), eq("Java Practical Notes.pdf"),
+                eq("application/pdf"), anyLong(), eq("REFERENCE"), any()))
+                .thenReturn(new MoodleImportedFileResponse(3L, "Java Practical Notes.pdf", "REFERENCE", 1, 20));
+
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Java Programming",
+                List.of(section(fileModule(
+                        4,
+                        "Practicals",
+                        "Java Practical Notes.pdf",
+                        "https://moodle.example.edu/webservice/pluginfile.php/4/Java%20Practical%20Notes.pdf"))),
+                true);
+
+        assertEquals(List.of("Java Practical Notes.pdf"), result.files().stream().map(MoodleImportedFileResponse::fileName).toList());
+        assertEquals(List.of(), result.skipped());
+    }
+
+    @Test
+    void importsARepeatedPdfOnlyOnce() {
+        when(moodleClient.downloadFile(eq("https://moodle.example.edu"), eq("token-value"), any()))
+                .thenReturn("%PDF-1.4 notes".getBytes());
+        when(syllabusExtractionService.extract(any()))
+                .thenReturn(new com.saksham.Aistudyplatform.dto.SyllabusExtractionResponse(
+                        "Java Practical Notes.pdf", "application/pdf", 14, 1, 20,
+                        List.of(new com.saksham.Aistudyplatform.dto.SyllabusPageResponse(1, "Practical notes"))));
+        when(moodleFileStore.saveExtractedFile(any(), eq(12L), anyLong(), eq("Java Practical Notes.pdf"), any(), anyLong(), any(), any()))
+                .thenReturn(new MoodleImportedFileResponse(3L, "Java Practical Notes.pdf", "REFERENCE", 1, 20));
+
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Java Programming",
+                List.of(section(
+                        fileModule(4, "Practicals", "Java Practical Notes.pdf", "https://moodle.example.edu/webservice/pluginfile.php/4/notes.pdf"),
+                        fileModule(5, "Week 2", "Java Practical Notes.pdf", "https://moodle.example.edu/webservice/pluginfile.php/5/notes.pdf"))),
+                true);
+
+        assertEquals(1, result.files().size());
+        verify(moodleClient).downloadFile(eq("https://moodle.example.edu"), eq("token-value"), any());
+    }
+
+    @Test
+    void skipsPngAndPptFilesWithoutDownloadingThem() {
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Java Programming",
+                List.of(section(
+                        fileModule(3, "Diagram", "diagram.png", "https://moodle.example.edu/webservice/pluginfile.php/3/diagram.png"),
+                        fileModule(6, "Slides", "week1.ppt", "https://moodle.example.edu/webservice/pluginfile.php/6/week1.ppt"))),
+                true);
+
+        assertEquals(List.of(), result.files());
+        assertEquals(
+                List.of(
+                        "Java Programming: diagram.png is not a supported PDF or Office file.",
+                        "Java Programming: week1.ppt is not a supported PDF or Office file."),
+                result.skipped());
+        verify(moodleClient, never()).downloadFile(any(), any(), any());
     }
 
     @Test

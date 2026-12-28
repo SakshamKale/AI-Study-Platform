@@ -21,8 +21,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
 import com.saksham.Aistudyplatform.entity.MoodleImportJob;
 import com.saksham.Aistudyplatform.exception.MoodleImportAlreadyRunningException;
 import com.saksham.Aistudyplatform.exception.MoodleImportJobNotFoundException;
@@ -66,13 +66,13 @@ class MoodleImportJobServiceTest {
         when(moodleImportJobStore.create(EMAIL, "moodle.example.edu")).thenReturn(job);
         when(moodleImportJobStore.getOwned(9L, EMAIL)).thenReturn(response("QUEUED"));
 
-        MoodleConnectionCheckRequest request = request();
+        MoodleImportStartRequest request = request();
         MoodleImportJobResponse started = service.start(request);
 
         assertEquals("QUEUED", started.status());
         assertEquals("secret-token", tokenHolder.get(9L));
         assertEquals(null, request.getToken());
-        verify(moodleImportJobRunner).run(9L, EMAIL, "https://moodle.example.edu");
+        verify(moodleImportJobRunner).run(9L, EMAIL, "https://moodle.example.edu", List.of(12L));
     }
 
     @Test
@@ -80,7 +80,7 @@ class MoodleImportJobServiceTest {
         when(moodleImportJobStore.hasActiveJob(EMAIL)).thenReturn(true);
 
         assertThrows(MoodleImportAlreadyRunningException.class, () -> service.start(request()));
-        verify(moodleImportJobRunner, never()).run(eq(9L), any(), any());
+        verify(moodleImportJobRunner, never()).run(eq(9L), any(), any(), any());
     }
 
     @Test
@@ -107,10 +107,11 @@ class MoodleImportJobServiceTest {
         return new MoodleImportJobResponse(9L, status, 0, 0, 0, "Waiting to start", 0, List.of(), null);
     }
 
-    private MoodleConnectionCheckRequest request() {
-        MoodleConnectionCheckRequest request = new MoodleConnectionCheckRequest();
+    private MoodleImportStartRequest request() {
+        MoodleImportStartRequest request = new MoodleImportStartRequest();
         request.setSiteUrl("https://moodle.example.edu");
         request.setToken("secret-token");
+        request.setCourseIds(List.of(12L));
         return request;
     }
 

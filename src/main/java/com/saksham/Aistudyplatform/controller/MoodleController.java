@@ -11,11 +11,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.saksham.Aistudyplatform.dto.MoodleAvailableCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
@@ -52,16 +54,22 @@ public class MoodleController {
         return moodleConnectionService.check(request);
     }
 
+    @PostMapping("/courses/available")
+    public List<MoodleAvailableCourseResponse> listAvailableCourses(
+            @Valid @RequestBody MoodleConnectionCheckRequest request) {
+        return moodleCourseImportService.listAvailableCourses(request);
+    }
+
     @PostMapping("/courses/import")
     public MoodleCourseImportResponse importCourses(
-            @Valid @RequestBody MoodleConnectionCheckRequest request) {
-        return moodleCourseImportService.importCourses(request);
+            @Valid @RequestBody MoodleImportStartRequest request) {
+        return moodleCourseImportService.importSelectedCourses(request, null);
     }
 
     @PostMapping("/imports")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public MoodleImportJobResponse startImport(
-            @Valid @RequestBody MoodleConnectionCheckRequest request) {
+            @Valid @RequestBody MoodleImportStartRequest request) {
         return moodleImportJobService.start(request);
     }
 

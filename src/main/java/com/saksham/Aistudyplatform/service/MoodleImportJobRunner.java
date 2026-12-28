@@ -1,5 +1,6 @@
 package com.saksham.Aistudyplatform.service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -9,8 +10,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
+import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.exception.MoodleUnavailableException;
 
@@ -20,20 +23,23 @@ public class MoodleImportJobRunner {
     private static final Logger LOGGER = LoggerFactory.getLogger(MoodleImportJobRunner.class);
 
     private final MoodleCourseImportService moodleCourseImportService;
+    private final MoodleUnitStudyService moodleUnitStudyService;
     private final MoodleImportJobStore moodleImportJobStore;
     private final MoodleImportTokenHolder moodleImportTokenHolder;
 
     public MoodleImportJobRunner(
             MoodleCourseImportService moodleCourseImportService,
+            MoodleUnitStudyService moodleUnitStudyService,
             MoodleImportJobStore moodleImportJobStore,
             MoodleImportTokenHolder moodleImportTokenHolder) {
         this.moodleCourseImportService = moodleCourseImportService;
+        this.moodleUnitStudyService = moodleUnitStudyService;
         this.moodleImportJobStore = moodleImportJobStore;
         this.moodleImportTokenHolder = moodleImportTokenHolder;
     }
 
     @Async("moodleImportExecutor")
-    public void run(long jobId, String email, String siteUrl) {
+    public void run(long jobId, String email, String siteUrl, List<Long> courseIds) {
         String token = moodleImportTokenHolder.get(jobId);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(email, null, List.of()));
@@ -43,10 +49,11 @@ public class MoodleImportJobRunner {
                 return;
             }
             moodleImportJobStore.markRunning(jobId);
-            MoodleConnectionCheckRequest request = new MoodleConnectionCheckRequest();
+            MoodleImportStartRequest request = new MoodleImportStartRequest();
             request.setSiteUrl(siteUrl);
             request.setToken(token);
-            MoodleCourseImportResponse response = moodleCourseImportService.importCourses(
+            request.setCourseIds(courseIds);
+            MoodleCourseImportResponse response = moodleCourseImportService.importSelectedCourses(
                     request,
                     new MoodleImportProgress() {
                         @Override
@@ -64,7 +71,14 @@ public class MoodleImportJobRunner {
                         }
                     });
             request.setToken(null);
-            moodleImportJobStore.markCompleted(jobId, response.courses().size(), response.skipped());
+            List<String> skipped = new ArrayList<>(response.skipped());
+            moodleImportJobStore.updateProgress(
+                    jobId,
+                    response.courses().size(),
+                    response.courses().size(),
+                    "Generating unit notes");
+            skipped.addAll(generateUnitNotes(response.courses()));
+            moodleImportJobStore.markCompleted(jobId, response.courses().size(), skipped);
         } catch (InvalidMoodleConnectionException | MoodleUnavailableException exception) {
             LOGGER.warn("Moodle import job {} failed", jobId);
             moodleImportJobStore.markFailed(jobId, safeMessage(exception));
@@ -75,6 +89,23 @@ public class MoodleImportJobRunner {
             moodleImportTokenHolder.discard(jobId);
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private List<String> generateUnitNotes(List<MoodleCourseResponse> courses) {
+        List<String> skipped = new ArrayList<>();
+        for (MoodleCourseResponse course : courses) {
+            if (course.unitTopics() == null) {
+                continue;
+            }
+            for (MoodleUnitTopicResponse unit : course.unitTopics()) {
+                try {
+                    moodleUnitStudyService.generateUnitNoteIfMissing(unit.topicId());
+                } catch (RuntimeException exception) {
+                    skipped.add(course.subjectName() + ": unit note for " + unit.name() + " could not be generated.");
+                }
+            }
+        }
+        return skipped;
     }
 
     private String safeMessage(RuntimeException exception) {

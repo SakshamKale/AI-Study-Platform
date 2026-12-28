@@ -99,6 +99,18 @@ class MoodleUnitStudyServiceTest {
     }
 
     @Test
+    void skipsAutomaticNoteGenerationWhenTheUnitAlreadyHasANote() {
+        when(noteService.getNotesByTopic(21L)).thenReturn(List.of(new NoteResponse(
+                8L, 21L, "Introduction", "Summary", List.of("A"), List.of("B"), List.of("C"),
+                null, NoteSource.AI, null, null)));
+
+        service.generateUnitNoteIfMissing(21L);
+
+        verify(noteGenerator, never()).generate(any(), any(), anyList());
+        verify(contextStore, never()).loadOwnedUnit(21L);
+    }
+
+    @Test
     void missingOrForeignUnitDoesNotCallTheNoteGenerator() {
         when(contextStore.loadOwnedUnit(99L)).thenThrow(new TopicNotFoundException(99L));
 
