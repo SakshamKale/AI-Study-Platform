@@ -28,4 +28,18 @@ class SyllabusListedTopicExtractorTest {
         assertEquals(List.of(), SyllabusListedTopicExtractor.listedTopics(
                 "Introduction", "Unit 2: Collections\nlists"));
     }
+
+    @Test
+    void readsListedTopicsUnderAPracticalHeading() {
+        String syllabus = """
+                Practical No. 8: Exception Handling
+                - try catch
+                - throws
+                Practical 9: Java Swing
+                - JFrame
+                """;
+
+        assertEquals(List.of("try catch", "throws"),
+                SyllabusListedTopicExtractor.listedTopics("Exception Handling", syllabus));
+    }
 }

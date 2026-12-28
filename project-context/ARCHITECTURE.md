@@ -189,8 +189,10 @@ validation issues for learner correction, and then continues through the Slice
 After Phase 9, `POST /api/moodle/courses/available` lists the courses visible to
 the token without importing them. Import start requires chosen `courseIds` and
 imports only those courses. After the chosen courses import, the syllabus is
-read and unit topics are created even when the course has no teacher notes. A
-syllabus page can supply unit text from its Moodle HTML file. Supported PDF and
+read and syllabus topics are created even when the course has no teacher notes.
+Topic headings can be units, modules, practical numbers, experiments, labs,
+chapters, or numbered syllabus lines. A syllabus page can supply that text from
+its Moodle HTML file. Supported PDF and
 Office teacher notes are imported as reference files. URL activities, default
 pages, forums, PNG, `.ppt`, and other non-note content are skipped without an
 on-screen error. Automatic unit-note generation runs only when the course has
@@ -202,7 +204,7 @@ in one course is imported and listed once. There is no separate file picker.
 The import flow validates a public HTTPS Moodle host, verifies a
 web-service token, lists available courses, and starts an owner-scoped in-process
 job for the chosen courses. The token stays in memory and is discarded when the
-job ends. A course becomes a subject string on `Topic`. Syllabus units become
+job ends. A course becomes a subject string on `Topic`. Syllabus headings become
 topics under that subject. Syllabus files and syllabus pages provide unit
 context. Other supported PDF and Office files are extracted and chunked as
 reference material for course-scoped chat. Embeddings stay on the existing
