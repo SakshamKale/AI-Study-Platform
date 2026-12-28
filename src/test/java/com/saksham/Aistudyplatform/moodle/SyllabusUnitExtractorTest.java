@@ -56,7 +56,7 @@ class SyllabusUnitExtractorTest {
         SyllabusUnitExtractor.SyllabusUnitResult result = SyllabusUnitExtractor.extract(sections);
 
         assertTrue(result.units().isEmpty());
-        assertEquals("No syllabus was found, so no unit topics were created.", result.notice());
+        assertEquals("No syllabus was found, so no syllabus topics were created.", result.notice());
     }
 
     @Test
@@ -72,6 +72,80 @@ class SyllabusUnitExtractorTest {
 
         assertTrue(result.units().isEmpty());
         assertTrue(result.notice().contains("Syllabus.pdf"));
-        assertTrue(result.notice().contains("unit list is not in the Moodle text"));
+        assertTrue(result.notice().contains("topic list is not in the Moodle text"));
+    }
+
+    @Test
+    void extractsPracticalNumberHeadingsFromSyllabusText() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                Practical No. 8: Exception Handling In Java
+                Practical 9 - Introduction to Java Swing
+                Pr. No 10 Arrays
+                """);
+
+        assertEquals(
+                List.of("Exception Handling In Java", "Introduction to Java Swing", "Arrays"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+        assertEquals(
+                List.of("practical:8", "practical:9", "practical:10"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
+    }
+
+    @Test
+    void extractsExperimentLabAndChapterHeadings() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                Experiment 1: Classes and objects
+                Lab 2 - Inheritance
+                Chapter 3. Polymorphism
+                """);
+
+        assertEquals(
+                List.of("Classes and objects", "Inheritance", "Polymorphism"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+        assertEquals(
+                List.of("experiment:1", "lab:2", "chapter:3"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
+    }
+
+    @Test
+    void usesNumberedHeadingsWhenTheSyllabusHasNoLabeledHeadings() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                1. Introduction to OOP
+                2) Classes and objects
+                3. Inheritance
+                """);
+
+        assertEquals(
+                List.of("Introduction to OOP", "Classes and objects", "Inheritance"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+        assertEquals(
+                List.of("item:1", "item:2", "item:3"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
+    }
+
+    @Test
+    void keepsNumberedLinesAsSubtopicsWhenLabeledHeadingsExist() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                Unit 1: Introduction
+                1. arrays
+                2. loops
+                Unit 2: Collections
+                """);
+
+        assertEquals(
+                List.of("Introduction", "Collections"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+    }
+
+    @Test
+    void keepsUnitAndPracticalNumbersOnSeparateKeys() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                Unit 1: Introduction
+                Practical No 1: Hello World
+                """);
+
+        assertEquals(
+                List.of("unit:1", "practical:1"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
     }
 }

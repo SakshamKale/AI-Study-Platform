@@ -80,7 +80,7 @@ class MoodleCourseImportServiceTest {
         assertEquals("Java Programming", response.courses().get(0).subjectName());
         assertEquals(List.of(), response.courses().get(0).unitTopics());
         assertEquals(
-                List.of("Java Programming: No syllabus was found, so no unit topics were created."),
+                List.of("Java Programming: No syllabus was found, so no syllabus topics were created."),
                 response.skipped());
         verify(moodleCourseStore).saveCourse(eq("https://moodle.example.edu"), any(), any());
         verify(moodleUnitTopicService, never()).saveUnits(any(), eq(12L), any(), anyList());

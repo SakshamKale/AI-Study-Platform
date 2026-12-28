@@ -3,13 +3,10 @@ package com.saksham.Aistudyplatform.moodle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 public final class SyllabusListedTopicExtractor {
 
     private static final int MAX_TOPICS = 12;
-    private static final Pattern UNIT_LINE = Pattern.compile(
-            "(?i)^(?:unit|module)\\s+([0-9]{1,3}|[ivxlcdm]{1,8})\\b.*$");
 
     private SyllabusListedTopicExtractor() {
     }
@@ -19,6 +16,7 @@ public final class SyllabusListedTopicExtractor {
             return List.of();
         }
         String[] lines = stripHtml(syllabusText).replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        boolean numberedHeadings = SyllabusUnitExtractor.usesNumberedHeadings(syllabusText);
         boolean inside = false;
         List<String> topics = new ArrayList<>();
         String wanted = unitName.trim().toLowerCase(Locale.ROOT);
@@ -27,7 +25,7 @@ public final class SyllabusListedTopicExtractor {
             if (line.isBlank()) {
                 continue;
             }
-            if (UNIT_LINE.matcher(line).matches()) {
+            if (isSectionHeading(line, numberedHeadings)) {
                 if (inside) {
                     break;
                 }
@@ -49,6 +47,11 @@ public final class SyllabusListedTopicExtractor {
             }
         }
         return List.copyOf(topics);
+    }
+
+    private static boolean isSectionHeading(String line, boolean numberedHeadings) {
+        return SyllabusUnitExtractor.isLabeledHeading(line)
+                || (numberedHeadings && SyllabusUnitExtractor.isNumberedHeading(line));
     }
 
     private static String stripHtml(String value) {

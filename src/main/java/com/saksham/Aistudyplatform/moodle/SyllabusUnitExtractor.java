@@ -12,8 +12,18 @@ public final class SyllabusUnitExtractor {
 
     static final int MAX_UNITS = 40;
 
-    private static final Pattern UNIT_LINE = Pattern.compile(
-            "(?i)^(?:unit|module)\\s+([0-9]{1,3}|[ivxlcdm]{1,8})\\b\\s*[:\\-–.)]?\\s+(.+)$");
+    private static final Pattern LABELED_HEADING = Pattern.compile(
+            "(?i)^(?<label>units?|modules?|practicals?|pr\\.?|experiments?|exp\\.?|labs?|"
+                    + "chapters?|topics?|lectures?|weeks?|assignments?)"
+                    + "\\s*[-–.:)]?\\s*"
+                    + "(?:no\\.?|number|num\\.?)?\\s*"
+                    + "(?<num>[0-9]{1,3}|[ivxlcdm]{1,8})"
+                    + "(?:\\s*(?:to|-|–|&)\\s*(?:[0-9]{1,3}|[ivxlcdm]{1,8}))?"
+                    + "\\b"
+                    + "(?:\\s*[:\\-–.)]\\s*(?<title>.+)|\\s+(?<plain>.+))?$");
+
+    private static final Pattern NUMBERED_HEADING = Pattern.compile(
+            "^(?<num>[0-9]{1,2})[.)]\\s+(?<title>.+)$");
 
     private SyllabusUnitExtractor() {
     }
@@ -23,7 +33,7 @@ public final class SyllabusUnitExtractor {
         if (syllabus == null) {
             return new SyllabusUnitResult(
                     List.of(),
-                    "No syllabus was found, so no unit topics were created.");
+                    "No syllabus was found, so no syllabus topics were created.");
         }
 
         List<SyllabusUnit> units = parseUnits(syllabus.text());
@@ -31,7 +41,7 @@ public final class SyllabusUnitExtractor {
             return new SyllabusUnitResult(
                     List.of(),
                     "A syllabus named \"" + syllabus.name()
-                            + "\" was found, but its unit list is not in the Moodle text.");
+                            + "\" was found, but its topic list is not in the Moodle text.");
         }
         return new SyllabusUnitResult(units, "");
     }
@@ -42,6 +52,35 @@ public final class SyllabusUnitExtractor {
 
     public static String plainText(String html) {
         return stripHtml(html).replace('\u00a0', ' ').trim();
+    }
+
+    static boolean isLabeledHeading(String line) {
+        return line != null && LABELED_HEADING.matcher(normalize(line)).matches();
+    }
+
+    static boolean isNumberedHeading(String line) {
+        if (line == null) {
+            return false;
+        }
+        Matcher matcher = NUMBERED_HEADING.matcher(normalize(line));
+        return matcher.matches() && matcher.group("title").trim().length() >= 3;
+    }
+
+    static boolean usesNumberedHeadings(String text) {
+        boolean numbered = false;
+        for (String rawLine : stripHtml(text).split("\\R")) {
+            String line = normalize(rawLine);
+            if (line.isBlank()) {
+                continue;
+            }
+            if (isLabeledHeading(line)) {
+                return false;
+            }
+            if (isNumberedHeading(line)) {
+                numbered = true;
+            }
+        }
+        return numbered;
     }
 
     private static SyllabusText findSyllabus(List<MoodleSectionSummary> sections) {
@@ -70,24 +109,100 @@ public final class SyllabusUnitExtractor {
     }
 
     private static List<SyllabusUnit> parseUnits(String text) {
-        Map<String, SyllabusUnit> units = new LinkedHashMap<>();
+        List<String> lines = new ArrayList<>();
+        boolean labeled = false;
         for (String rawLine : stripHtml(text).split("\\R")) {
-            String line = rawLine.trim().replaceAll("\\s+", " ");
-            Matcher matcher = UNIT_LINE.matcher(line);
-            if (!matcher.matches()) {
+            String line = normalize(rawLine);
+            if (line.isBlank()) {
                 continue;
             }
-            String title = matcher.group(2).trim();
-            if (title.isBlank()) {
+            lines.add(line);
+            if (isLabeledHeading(line)) {
+                labeled = true;
+            }
+        }
+
+        Map<String, SyllabusUnit> units = new LinkedHashMap<>();
+        for (String line : lines) {
+            SyllabusUnit unit = labeled ? labeledUnit(line) : numberedUnit(line);
+            if (unit == null) {
                 continue;
             }
-            String key = "unit:" + matcher.group(1).toLowerCase(Locale.ROOT);
-            units.putIfAbsent(key, new SyllabusUnit(key, limit(title)));
+            units.putIfAbsent(unit.key(), unit);
             if (units.size() >= MAX_UNITS) {
                 break;
             }
         }
         return new ArrayList<>(units.values());
+    }
+
+    private static SyllabusUnit labeledUnit(String line) {
+        Matcher matcher = LABELED_HEADING.matcher(line);
+        if (!matcher.matches()) {
+            return null;
+        }
+        String title = firstNonBlank(matcher.group("title"), matcher.group("plain"));
+        if (title == null) {
+            title = line;
+        }
+        String key = keyPrefix(matcher.group("label")) + ":"
+                + matcher.group("num").toLowerCase(Locale.ROOT);
+        return new SyllabusUnit(key, limit(title));
+    }
+
+    private static SyllabusUnit numberedUnit(String line) {
+        Matcher matcher = NUMBERED_HEADING.matcher(line);
+        if (!matcher.matches()) {
+            return null;
+        }
+        String title = matcher.group("title").trim();
+        if (title.length() < 3) {
+            return null;
+        }
+        return new SyllabusUnit("item:" + matcher.group("num"), limit(title));
+    }
+
+    private static String keyPrefix(String label) {
+        String normalized = label.toLowerCase(Locale.ROOT).replace(".", "");
+        if (normalized.startsWith("unit") || normalized.startsWith("module")) {
+            return "unit";
+        }
+        if (normalized.startsWith("practical") || normalized.equals("pr")) {
+            return "practical";
+        }
+        if (normalized.startsWith("experiment") || normalized.equals("exp")) {
+            return "experiment";
+        }
+        if (normalized.startsWith("lab")) {
+            return "lab";
+        }
+        if (normalized.startsWith("chapter")) {
+            return "chapter";
+        }
+        if (normalized.startsWith("topic")) {
+            return "topic";
+        }
+        if (normalized.startsWith("lecture")) {
+            return "lecture";
+        }
+        if (normalized.startsWith("week")) {
+            return "week";
+        }
+        return "assignment";
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank()) {
+            return first.trim();
+        }
+        if (second != null && !second.isBlank()) {
+            return second.trim();
+        }
+        return null;
+    }
+
+    private static String normalize(String line) {
+        return line.trim().replaceAll("\\s+", " ");
     }
 
     private static String stripHtml(String value) {
