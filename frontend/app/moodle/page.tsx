@@ -283,7 +283,7 @@ export default function MoodleConnectionPage() {
         )}
         {skipped.length > 0 && (
           <div className="alert" role="status">
-            {skipped.map((item) => <p key={item}>{item}</p>)}
+            {skipped.map((item, index) => <p key={`${item}-${index}`}>{item}</p>)}
           </div>
         )}
         {courses.length > 0 && (
@@ -347,8 +347,8 @@ export default function MoodleConnectionPage() {
                               <p>{unitAnswers[topic.topicId].answer}</p>
                               {unitAnswers[topic.topicId].citations.length > 0 && (
                                 <ul>
-                                  {unitAnswers[topic.topicId].citations.map((citation) => (
-                                    <li key={`${citation.fileName}-${citation.pageNumber}`}>
+                                  {unitAnswers[topic.topicId].citations.map((citation, citationIndex) => (
+                                    <li key={`${citation.fileName}-${citation.pageNumber}-${citationIndex}`}>
                                       {citation.fileName}, page {citation.pageNumber}
                                     </li>
                                   ))}
