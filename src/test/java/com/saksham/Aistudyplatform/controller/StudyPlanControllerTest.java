@@ -27,20 +27,24 @@ import com.saksham.Aistudyplatform.dto.StudyPlanResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanSessionData;
 import com.saksham.Aistudyplatform.dto.StudyPlanSaveRequest;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
+import com.saksham.Aistudyplatform.dto.StudyPlanTextRequest;
 import com.saksham.Aistudyplatform.service.StudyPlanDraftService;
 import com.saksham.Aistudyplatform.service.StudyPlanService;
+import com.saksham.Aistudyplatform.service.StudyPlanTextService;
 
 @ExtendWith(MockitoExtension.class)
 class StudyPlanControllerTest {
 
     @Mock private StudyPlanDraftService studyPlanDraftService;
     @Mock private StudyPlanService studyPlanService;
+    @Mock private StudyPlanTextService studyPlanTextService;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new StudyPlanController(studyPlanDraftService, studyPlanService))
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                        new StudyPlanController(studyPlanDraftService, studyPlanService, studyPlanTextService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -65,6 +69,39 @@ class StudyPlanControllerTest {
                 .andExpect(jsonPath("$.sessions[0].topicName").value("Java — Collections"));
 
         verify(studyPlanDraftService).generateDraft(any(StudyPlanDraftRequest.class));
+    }
+
+    @Test
+    void typedPlannerTextReturnsTheExistingDraftShape() throws Exception {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        when(studyPlanTextService.generateDraftFromText(any())).thenReturn(new StudyPlanDraftResponse(examDate,
+                List.of(new StudyPlanSessionData(examDate.minusDays(1),
+                        LocalTime.of(17, 0), LocalTime.of(18, 0),
+                        "Java Programming — Collections", "Review maps"))));
+
+        mockMvc.perform(post("/api/study-plans/from-text")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"freeTimeText":"Monday 5 to 7","timetableText":"Java exam covering Collections"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.examDate").value(examDate.toString()))
+                .andExpect(jsonPath("$.sessions[0].topicName").value("Java Programming — Collections"));
+
+        verify(studyPlanTextService).generateDraftFromText(any(StudyPlanTextRequest.class));
+        verify(studyPlanService, never()).save(any());
+    }
+
+    @Test
+    void blankTypedPlannerTextIsRejected() throws Exception {
+        mockMvc.perform(post("/api/study-plans/from-text")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"freeTimeText":"","timetableText":"Java exam"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(studyPlanTextService, never()).generateDraftFromText(any());
     }
 
     @Test

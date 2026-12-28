@@ -7,6 +7,7 @@ import { DashboardHeader } from "@/components/DashboardHeader";
 import {
   deleteStudyPlan,
   generateStudyPlanDraft,
+  generateStudyPlanDraftFromText,
   getStudyPlans,
   saveStudyPlan,
   StudyAvailabilityWindow,
@@ -43,6 +44,8 @@ export function StudyPlanClient() {
   const router = useRouter();
   const [plans, setPlans] = useState<StudyPlan[]>([]);
   const [examDate, setExamDate] = useState("");
+  const [freeTimeText, setFreeTimeText] = useState("");
+  const [timetableText, setTimetableText] = useState("");
   const [availability, setAvailability] = useState<AvailabilityForm[]>([
     { dayOfWeek: "", startTime: "", endTime: "" },
   ]);
@@ -132,6 +135,26 @@ export function StudyPlanClient() {
     }
   }
 
+  async function makeDraftFromText(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const activeToken = getToken();
+    if (!activeToken) return;
+    setError("");
+    setNotice("");
+    setDraftSessions(null);
+    setGenerating(true);
+    try {
+      const draft = await generateStudyPlanDraftFromText(activeToken, freeTimeText.trim(), timetableText.trim());
+      setExamDate(draft.examDate);
+      setDraftSessions(draft.sessions);
+      if (draft.sessions.length === 0) setNotice("No sessions were suggested. Try adding more available study time.");
+    } catch (caught) {
+      setError(messageFor(caught, "Could not draft a plan from that text. Edit the text and try again."));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   function updateDraft(index: number, field: keyof StudyPlanSession, value: string) {
     setDraftSessions((current) => current?.map((session, row) =>
       row === index ? { ...session, [field]: value } : session) ?? null);
@@ -192,6 +215,24 @@ export function StudyPlanClient() {
         {notice && <div className="alert success" role="status">{notice}</div>}
 
         <div className="study-plan-layout">
+          <section className="panel">
+            <h2>Describe your plan in ordinary language</h2>
+            <p>Type when you can study and your exam timetable. The coach extracts the details, checks them against your saved topics, and returns an unsaved draft. If a date or unit is wrong, edit the text and try again.</p>
+            <form className="form" onSubmit={makeDraftFromText}>
+              <div className="field">
+                <label htmlFor="free-time-text">Free time</label>
+                <textarea id="free-time-text" maxLength={2000} value={freeTimeText} onChange={(event) => setFreeTimeText(event.target.value)} required />
+              </div>
+              <div className="field">
+                <label htmlFor="timetable-text">Exam timetable</label>
+                <textarea id="timetable-text" maxLength={4000} value={timetableText} onChange={(event) => setTimetableText(event.target.value)} required />
+              </div>
+              <button className="button button-primary" type="submit" disabled={generating || loadingPlans}>
+                {generating ? "Making your draft…" : "Create draft from typed plan"}
+              </button>
+            </form>
+          </section>
+
           <section className="panel">
             <h2>1. Set your exam and available times</h2>
             <p>The times repeat each week until the exam date. Your schedule stays a draft until you choose to save it.</p>

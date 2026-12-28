@@ -15,8 +15,10 @@ import com.saksham.Aistudyplatform.dto.StudyPlanDraftRequest;
 import com.saksham.Aistudyplatform.dto.StudyPlanDraftResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanSaveRequest;
+import com.saksham.Aistudyplatform.dto.StudyPlanTextRequest;
 import com.saksham.Aistudyplatform.service.StudyPlanDraftService;
 import com.saksham.Aistudyplatform.service.StudyPlanService;
+import com.saksham.Aistudyplatform.service.StudyPlanTextService;
 
 import jakarta.validation.Valid;
 
@@ -26,16 +28,27 @@ public class StudyPlanController {
 
     private final StudyPlanDraftService studyPlanDraftService;
     private final StudyPlanService studyPlanService;
+    private final StudyPlanTextService studyPlanTextService;
 
-    public StudyPlanController(StudyPlanDraftService studyPlanDraftService, StudyPlanService studyPlanService) {
+    public StudyPlanController(
+            StudyPlanDraftService studyPlanDraftService,
+            StudyPlanService studyPlanService,
+            StudyPlanTextService studyPlanTextService) {
         this.studyPlanDraftService = studyPlanDraftService;
         this.studyPlanService = studyPlanService;
+        this.studyPlanTextService = studyPlanTextService;
     }
 
     @PostMapping("/draft")
     @ResponseStatus(HttpStatus.OK)
     public StudyPlanDraftResponse generateDraft(@Valid @RequestBody StudyPlanDraftRequest request) {
         return studyPlanDraftService.generateDraft(request);
+    }
+
+    @PostMapping("/from-text")
+    @ResponseStatus(HttpStatus.OK)
+    public StudyPlanDraftResponse generateDraftFromText(@Valid @RequestBody StudyPlanTextRequest request) {
+        return studyPlanTextService.generateDraftFromText(request);
     }
 
     @PostMapping
