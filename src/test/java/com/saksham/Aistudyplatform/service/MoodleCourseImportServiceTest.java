@@ -129,6 +129,43 @@ class MoodleCourseImportServiceTest {
     }
 
     @Test
+    void createsUnitTopicsFromSyllabusPageTextWhenTheCourseHasNoTeacherNotes() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(new MoodleCourseSummary(12, "JAVA-PR", "Java Practical", "")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenReturn(List.of(new MoodleSectionSummary(
+                        4,
+                        1,
+                        "General",
+                        "",
+                        List.of(
+                                new MoodleModuleSummary(8, "Course Syllabus", "page", "", ""),
+                                new MoodleModuleSummary(9, "Submit practical URL", "url", "", "https://forms.example.edu/submit")))));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
+                .thenReturn(new MoodleCourseResponse(
+                        1L, "moodle.example.edu", 12, "Java Practical", "JAVA-PR", "", List.of(), List.of(), List.of()));
+        when(moodleFileImportService.importFiles(any(), any(), any(), eq(12L), any(), any(), eq(true)))
+                .thenReturn(new MoodleFileImportService.MoodleFileImportResult(
+                        List.of(),
+                        "Unit 1: Introduction\nUnit 2: Collections",
+                        List.of()));
+        when(moodleUnitTopicService.saveUnits(eq("moodle.example.edu"), eq(12L), eq("Java Practical"), anyList()))
+                .thenReturn(List.of("Introduction", "Collections"));
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of(
+                new MoodleUnitTopicResponse(21L, "Introduction"),
+                new MoodleUnitTopicResponse(22L, "Collections")));
+
+        MoodleCourseImportResponse response = service.importCourses(request());
+
+        assertEquals(
+                List.of(new MoodleUnitTopicResponse(21L, "Introduction"), new MoodleUnitTopicResponse(22L, "Collections")),
+                response.courses().get(0).unitTopics());
+        assertEquals(List.of(), response.skipped());
+    }
+
+    @Test
     void createsUnitTopicsFromExtractedSyllabusFileText() {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
                 .thenReturn(readySite());

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
+import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
 import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.exception.MoodleUnavailableException;
@@ -97,6 +98,9 @@ public class MoodleImportJobRunner {
             if (course.unitTopics() == null) {
                 continue;
             }
+            if (!hasTeacherNotes(course)) {
+                continue;
+            }
             for (MoodleUnitTopicResponse unit : course.unitTopics()) {
                 try {
                     moodleUnitStudyService.generateUnitNoteIfMissing(unit.topicId());
@@ -106,6 +110,18 @@ public class MoodleImportJobRunner {
             }
         }
         return skipped;
+    }
+
+    private boolean hasTeacherNotes(MoodleCourseResponse course) {
+        if (course.files() == null) {
+            return false;
+        }
+        for (MoodleImportedFileResponse file : course.files()) {
+            if (file != null && "REFERENCE".equals(file.role())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String safeMessage(RuntimeException exception) {
