@@ -45,6 +45,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Location | Responsibility |
 |---|---|
+| `frontend/app/globals.css` | Shared colors, type, spacing, and sharp controls used by every screen, matching the study workspace look |
 | `frontend/app/login/page.tsx` | Login form and JWT session creation |
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
