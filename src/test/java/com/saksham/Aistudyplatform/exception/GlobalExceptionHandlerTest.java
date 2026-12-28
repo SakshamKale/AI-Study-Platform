@@ -146,6 +146,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void unreadableTimetableImageMapsToUnprocessableContentResponse() {
+        ResponseEntity<String> response = exceptionHandler
+                .handleUnreadableTimetableImage(new UnreadableTimetableImageException("The timetable image could not be read"));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
+        assertEquals("The timetable image could not be read", response.getBody());
+    }
+
+    @Test
     void syllabusExtractionMapsToUnprocessableContentResponse() {
         ResponseEntity<String> response = exceptionHandler
                 .handleSyllabusExtraction(new SyllabusExtractionException("No selectable text"));

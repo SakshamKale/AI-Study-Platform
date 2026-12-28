@@ -6,15 +6,20 @@ import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import {
   deleteStudyPlan,
+  extractStudyPlanFromImage,
+  extractStudyPlanFromText,
   generateStudyPlanDraft,
-  generateStudyPlanDraftFromText,
+  generateStudyPlanDraftFromDetails,
   getStudyPlans,
   saveStudyPlan,
   StudyAvailabilityWindow,
   StudyPlan,
   StudyPlanSaveInput,
+  StudyPlanExtract,
   StudyPlanSession,
   Weekday,
+  PlannerExam,
+  PlannerAvailability,
 } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
@@ -46,6 +51,8 @@ export function StudyPlanClient() {
   const [examDate, setExamDate] = useState("");
   const [freeTimeText, setFreeTimeText] = useState("");
   const [timetableText, setTimetableText] = useState("");
+  const [timetableImage, setTimetableImage] = useState<File | null>(null);
+  const [extracted, setExtracted] = useState<StudyPlanExtract | null>(null);
   const [availability, setAvailability] = useState<AvailabilityForm[]>([
     { dayOfWeek: "", startTime: "", endTime: "" },
   ]);
@@ -135,21 +142,87 @@ export function StudyPlanClient() {
     }
   }
 
-  async function makeDraftFromText(event: FormEvent<HTMLFormElement>) {
+  async function extractPlanDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const activeToken = getToken();
     if (!activeToken) return;
     setError("");
     setNotice("");
     setDraftSessions(null);
+    setExtracted(null);
+    if (!timetableText.trim() && !timetableImage) {
+      setError("Type an exam timetable or upload one timetable image.");
+      return;
+    }
     setGenerating(true);
     try {
-      const draft = await generateStudyPlanDraftFromText(activeToken, freeTimeText.trim(), timetableText.trim());
+      const details = timetableImage
+        ? await extractStudyPlanFromImage(activeToken, freeTimeText.trim(), timetableImage)
+        : await extractStudyPlanFromText(activeToken, freeTimeText.trim(), timetableText.trim());
+      setExtracted(details);
+      setNotice("Review the extracted details, correct anything that is wrong, and then create the draft.");
+    } catch (caught) {
+      setError(messageFor(caught, "Could not extract planning details. Edit the input and try again."));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  function addExtractedExam() {
+    setExtracted((current) => current ? {
+      ...current,
+      exams: [...current.exams, { subject: "", examDate: "", units: [] }],
+    } : current);
+  }
+
+  function addExtractedWindow() {
+    setExtracted((current) => current ? {
+      ...current,
+      weeklyAvailability: [...current.weeklyAvailability, { dayOfWeek: "MONDAY", startTime: "17:00:00", endTime: "18:00:00" }],
+    } : current);
+  }
+
+  function withSeconds(time: string) {
+    return time.length === 5 ? `${time}:00` : time;
+  }
+
+  function updateExtractedExam(index: number, field: keyof PlannerExam, value: string) {
+    setExtracted((current) => current ? {
+      ...current,
+      exams: current.exams.map((exam, row) => row === index
+        ? { ...exam, [field]: field === "units" ? value.split(",").map((unit) => unit.trim()).filter(Boolean) : value }
+        : exam),
+    } : current);
+  }
+
+  function updateExtractedWindow(index: number, field: keyof PlannerAvailability, value: string) {
+    setExtracted((current) => current ? {
+      ...current,
+      weeklyAvailability: current.weeklyAvailability.map((window, row) =>
+        row === index ? { ...window, [field]: value } : window),
+    } : current);
+  }
+
+  async function makeDraftFromCorrectedDetails() {
+    const activeToken = getToken();
+    if (!activeToken || !extracted) return;
+    setError("");
+    setNotice("");
+    setGenerating(true);
+    try {
+      const draft = await generateStudyPlanDraftFromDetails(activeToken, {
+        exams: extracted.exams,
+        weeklyAvailability: extracted.weeklyAvailability.map((window) => ({
+          ...window,
+          startTime: withSeconds(window.startTime),
+          endTime: withSeconds(window.endTime),
+        })),
+      });
       setExamDate(draft.examDate);
       setDraftSessions(draft.sessions);
       if (draft.sessions.length === 0) setNotice("No sessions were suggested. Try adding more available study time.");
     } catch (caught) {
-      setError(messageFor(caught, "Could not draft a plan from that text. Edit the text and try again."));
+      setError(messageFor(caught, "Correct the extracted details and try again."));
     } finally {
       setGenerating(false);
     }
@@ -217,20 +290,68 @@ export function StudyPlanClient() {
         <div className="study-plan-layout">
           <section className="panel">
             <h2>Describe your plan in ordinary language</h2>
-            <p>Type when you can study and your exam timetable. The coach extracts the details, checks them against your saved topics, and returns an unsaved draft. If a date or unit is wrong, edit the text and try again.</p>
-            <form className="form" onSubmit={makeDraftFromText}>
+            <p>Type when you can study, then type the exam timetable or upload one JPEG or PNG image. Review and correct the extracted details before the coach creates an unsaved draft.</p>
+            <form className="form" onSubmit={extractPlanDetails}>
               <div className="field">
                 <label htmlFor="free-time-text">Free time</label>
                 <textarea id="free-time-text" maxLength={2000} value={freeTimeText} onChange={(event) => setFreeTimeText(event.target.value)} required />
               </div>
               <div className="field">
                 <label htmlFor="timetable-text">Exam timetable</label>
-                <textarea id="timetable-text" maxLength={4000} value={timetableText} onChange={(event) => setTimetableText(event.target.value)} required />
+                <textarea id="timetable-text" maxLength={4000} value={timetableText} onChange={(event) => setTimetableText(event.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="timetable-image">Or upload one timetable image</label>
+                <input id="timetable-image" type="file" accept="image/jpeg,image/png" onChange={(event) => setTimetableImage(event.target.files?.[0] ?? null)} />
               </div>
               <button className="button button-primary" type="submit" disabled={generating || loadingPlans}>
-                {generating ? "Making your draft…" : "Create draft from typed plan"}
+                {generating ? "Extracting details…" : "Extract planning details"}
               </button>
             </form>
+            {extracted && (
+              <div className="form">
+                {extracted.issues.length > 0 && (
+                  <div className="alert" role="status">
+                    {extracted.issues.map((issue) => <p key={issue}>{issue}</p>)}
+                  </div>
+                )}
+                {extracted.exams.map((exam, index) => (
+                  <div className="field" key={`exam-${index}`}>
+                    <label htmlFor={`exam-subject-${index}`}>Exam subject</label>
+                    <input id={`exam-subject-${index}`} value={exam.subject} onChange={(event) => updateExtractedExam(index, "subject", event.target.value)} />
+                    <label htmlFor={`exam-date-${index}`}>Exam date</label>
+                    <input id={`exam-date-${index}`} type="date" value={exam.examDate ?? ""} onChange={(event) => updateExtractedExam(index, "examDate", event.target.value)} />
+                    <label htmlFor={`exam-units-${index}`}>Units, separated by commas</label>
+                    <input id={`exam-units-${index}`} value={exam.units.join(", ")} onChange={(event) => updateExtractedExam(index, "units", event.target.value)} />
+                  </div>
+                ))}
+                {extracted.weeklyAvailability.map((window, index) => (
+                  <div className="availability-row" key={`window-${index}`}>
+                    <div className="field">
+                      <label htmlFor={`extract-day-${index}`}>Day</label>
+                      <select id={`extract-day-${index}`} value={window.dayOfWeek} onChange={(event) => updateExtractedWindow(index, "dayOfWeek", event.target.value)}>
+                        {weekdays.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`extract-start-${index}`}>From</label>
+                      <input id={`extract-start-${index}`} type="time" value={window.startTime.slice(0, 5)} onChange={(event) => updateExtractedWindow(index, "startTime", event.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`extract-end-${index}`}>To</label>
+                      <input id={`extract-end-${index}`} type="time" value={window.endTime.slice(0, 5)} onChange={(event) => updateExtractedWindow(index, "endTime", event.target.value)} />
+                    </div>
+                  </div>
+                ))}
+                <div className="availability-heading">
+                  <button className="text-button" type="button" onClick={addExtractedExam}>Add an exam</button>
+                  <button className="text-button" type="button" onClick={addExtractedWindow}>Add a study window</button>
+                </div>
+                <button className="button button-primary" type="button" disabled={generating} onClick={() => void makeDraftFromCorrectedDetails()}>
+                  {generating ? "Making your draft…" : "Create draft from corrected details"}
+                </button>
+              </div>
+            )}
           </section>
 
           <section className="panel">

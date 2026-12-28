@@ -33,10 +33,10 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | Package | Responsibility | Main classes |
 |---|---|---|
 | `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController`, `StudyPlanController` |
-| `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, RAG, owner-scoped study context, AI draft checks, and plan persistence | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, syllabus services, `StudyContextService`, `StudyPlanDraftService`, `StudyPlanService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
+| `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, RAG, owner-scoped study context, AI draft checks, planner extraction, and plan persistence | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, syllabus services, `StudyContextService`, `StudyPlanDraftService`, `StudyPlanTextService`, `TimetableImageValidator`, `StudyPlanService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
 | `repository` | JPA database access, including owner-scoped nearest-vector search and study plan lookups | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, syllabus repositories, `StudyPlanRepository` |
 | `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, syllabus entities, `StudyPlan`, `StudyPlanSession` |
-| `ai` | Gemini note/quiz/flashcard/topic suggestion/OCR, embedding, PDF-answer and study-plan adapters, plus shared `RestClient` timeout/retry behavior | `AiProperties`, `GeminiClientSupport`, note/quiz/flashcard/topic/PDF adapters, `StudyPlanGenerator`, `GeminiStudyPlanGenerator` |
+| `ai` | Gemini note/quiz/flashcard/topic suggestion/OCR, embedding, PDF-answer, study-plan, planner-text, and timetable-image adapters, plus shared `RestClient` timeout/retry behavior | `AiProperties`, `GeminiClientSupport`, note/quiz/flashcard/topic/PDF adapters, `StudyPlanGenerator`, `GeminiStudyPlanGenerator`, `PlannerInputExtractor`, `TimetableImageExtractor` |
 | `dto` | API request/response and validated AI payloads for existing features and planner context/drafts/saved plans | Auth/topic/note/quiz/flashcard/syllabus DTOs, `StudyContextSnapshot`, `StudyPlanDraftRequest`, `StudyPlanDraftResponse`, `StudyPlanSaveRequest`, `StudyPlanSessionData`, `StudyPlanResponse`, generated study plan payloads |
 | `config` | Spring Security and password encoder beans | `SecurityConfig`, `PasswordConfig` |
 | `exception` | Application exceptions and HTTP error mapping | `GlobalExceptionHandler`, `EmailAlreadyRegisteredException`, `InvalidCredentialsException`, `TopicNotFoundException`, `SubjectNotFoundException`, `SubjectAlreadyExistsException`, `NoteNotFoundException`, `QuizNotFoundException`, `FlashcardNotFoundException`, `InvalidSyllabusFileException`, `SyllabusExtractionException`, `AiGenerationException`, `AiRateLimitException`, `AiTimeoutException` |
@@ -50,7 +50,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
 | `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
-| `frontend/components/StudyPlanClient.tsx` | Exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
+| `frontend/components/StudyPlanClient.tsx` | Typed or image planner extraction, extracted-detail correction, exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
 | `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), syllabus PDF upload with inline alerts and AI topic-suggestion review, inline topic edit, and topic actions menu |
 | `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
@@ -180,8 +180,10 @@ reference chunks, then answers with the existing citation flow. Embeddings are
 not included in the answer prompt. Existing `/chat` and planner context still
 ignore Moodle files. Slice 7 accepts typed free-time and exam-timetable text,
 extracts exams, dates, units, and weekly windows, validates those details
-against owned topics, and returns the existing unsaved draft. Timetable image
-extraction is a later slice.
+against owned topics, and returns the existing unsaved draft. Slice 8 extracts
+the same details from typed text or one JPEG/PNG timetable image, returns
+validation issues for learner correction, and then continues through the Slice
+7 unsaved draft. The image is not stored.
 
 The planned import flow validates a public HTTPS Moodle host, verifies a
 web-service token, and later starts an owner-scoped in-process job. The token
@@ -404,7 +406,7 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 background jobs, unit study, and planner input remain future work, along with observability, CI, caching, scaling, and deployment. Permanent syllabus-to-subject association is not implemented.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 slices 1 through 7 are merged. Slice 8 planner image extraction and extracted-detail correction are implemented in this change; live browser verification remains. Observability, CI, caching, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented.
 
 ## Phase 8 study planner
 
@@ -435,6 +437,9 @@ All endpoints require the existing JWT and use the email from the authenticated 
 |---|---|---|
 | POST | `/api/study-plans/draft` | Generate an unsaved schedule from `{ examDate, weeklyAvailability }`; return `{ examDate, sessions }` |
 | POST | `/api/study-plans/from-text` | Parse typed `{ freeTimeText, timetableText }`, validate extracted dates and owned units, and return the same unsaved `{ examDate, sessions }` draft |
+| POST | `/api/study-plans/extract-text` | Extract typed free-time and timetable details and return exams, weekly windows, and validation issues for correction |
+| POST | `/api/study-plans/extract-image` | Extract free-time text plus one JPEG/PNG timetable image; unreadable images return `422`; the image is not stored |
+| POST | `/api/study-plans/from-details` | Revalidate corrected exams and weekly windows, then return the existing unsaved `{ examDate, sessions }` draft |
 | POST | `/api/study-plans` | Persist the reviewed `{ examDate, sessions }`; return the saved plan (`201 Created`) |
 | GET | `/api/study-plans` | List the current user's saved plans with sessions |
 | GET | `/api/study-plans/{id}` | Read one owned plan; missing or non-owned IDs return `404` |
@@ -453,7 +458,7 @@ study_plans 1 ─── * study_plan_sessions
 
 ### Frontend flow and limits
 
-The `/study-plan` page asks for an exam date and one or more weekly availability windows. It displays generated sessions so the user can edit dates, times, topic labels, and goals or remove a session, then requires the separate **Save reviewed plan** action. Saved plans load from the backend after page refresh and can be deleted. The UI does not provide calendar export/sync, Moodle authorization, plan editing after save, user-selected syllabi, or chat history integration.
+The `/study-plan` page asks for an exam date and one or more weekly availability windows, or for typed free time plus a typed timetable or one timetable image. Extracted exams and windows can be corrected before a draft is created. It displays generated sessions so the user can edit dates, times, topic labels, and goals or remove a session, then requires the separate **Save reviewed plan** action. Saved plans load from the backend after page refresh and can be deleted. The UI does not provide calendar export/sync, Moodle authorization, plan editing after save, user-selected syllabi, or chat history integration.
 
 ### Verification
 

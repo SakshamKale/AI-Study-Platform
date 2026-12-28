@@ -77,3 +77,4 @@
 - Run the import as an in-process job with progress and an imported/skipped report. Generate unit notes on demand. Retrieve unit-chat evidence from that course only.
 - Typed free-time text and one timetable image feed the existing unsaved draft and Save action. Voice input is deferred.
 - Slice 7 accepts typed free-time and timetable text only. Extracted exam dates must be future dates, and each extracted unit must match one owned topic before the existing planner creates an unsaved draft. Image extraction and a separate correction form remain slice 8.
+- Slice 8 accepts typed free-time text and either typed timetable text or one JPEG/PNG image. Extraction returns details and validation issues without creating a draft. The learner corrects those details, then `from-details` revalidates and continues through the Slice 7 unsaved planner. Images are limited to 10 MB and 12,000,000 pixels, are not stored, and unreadable images return `422`. No new dependency was added.

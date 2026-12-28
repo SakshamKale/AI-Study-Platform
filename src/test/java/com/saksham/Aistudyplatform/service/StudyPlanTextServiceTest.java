@@ -19,8 +19,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
 import com.saksham.Aistudyplatform.ai.PlannerInputExtractor;
+import com.saksham.Aistudyplatform.ai.TimetableImageExtractor;
 import com.saksham.Aistudyplatform.dto.GeneratedPlannerAvailability;
 import com.saksham.Aistudyplatform.dto.GeneratedPlannerExam;
 import com.saksham.Aistudyplatform.dto.GeneratedPlannerInputPayload;
@@ -36,6 +38,8 @@ class StudyPlanTextServiceTest {
 
     @Mock private StudyContextService studyContextService;
     @Mock private PlannerInputExtractor plannerInputExtractor;
+    @Mock private TimetableImageExtractor timetableImageExtractor;
+    @Mock private TimetableImageValidator timetableImageValidator;
     @Mock private StudyPlanDraftService studyPlanDraftService;
 
     private StudyPlanTextService service;
@@ -43,7 +47,12 @@ class StudyPlanTextServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new StudyPlanTextService(studyContextService, plannerInputExtractor, studyPlanDraftService);
+        service = new StudyPlanTextService(
+                studyContextService,
+                plannerInputExtractor,
+                timetableImageExtractor,
+                timetableImageValidator,
+                studyPlanDraftService);
         collections = new StudyTopicContext(7L, "Java Programming", "Collections", false);
     }
 
@@ -76,6 +85,51 @@ class StudyPlanTextServiceTest {
 
         assertThrows(InvalidStudyPlanException.class, () -> service.generateDraftFromText(
                 new StudyPlanTextRequest("Monday 5 to 7", "Java exam on graphs")));
+        verify(studyPlanDraftService, never()).generateDraft(any(), any());
+    }
+
+    @Test
+    void extractReturnsIssuesSoTheLearnerCanCorrectDetails() {
+        when(studyContextService.loadCurrentUserContext()).thenReturn(context());
+        when(plannerInputExtractor.extract(any(), any(), any()))
+                .thenReturn(payload(LocalDate.now().minusDays(1), "Graphs"));
+
+        var extracted = service.extractFromText(new StudyPlanTextRequest("Monday 5 to 7", "Java exam"));
+
+        assertEquals(2, extracted.issues().size());
+        verify(studyPlanDraftService, never()).generateDraft(any(), any());
+    }
+
+    @Test
+    void correctedDetailsContinueThroughTheExistingPlanner() {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        when(studyContextService.loadCurrentUserContext()).thenReturn(context());
+        when(studyPlanDraftService.generateDraft(any(), any()))
+                .thenReturn(new StudyPlanDraftResponse(examDate, List.of()));
+        GeneratedPlannerInputPayload corrected = payload(examDate, "Collections");
+
+        StudyPlanDraftResponse response = service.generateDraftFromDetails(
+                new com.saksham.Aistudyplatform.dto.StudyPlanDetailsRequest(
+                        corrected.getExams(), corrected.getWeeklyAvailability()));
+
+        assertEquals(examDate, response.examDate());
+        verify(studyPlanDraftService).generateDraft(any(), any());
+    }
+
+    @Test
+    void imageExtractReturnsDetailsWithoutCreatingADraft() {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        MockMultipartFile image = new MockMultipartFile("file", "timetable.png", "image/png", new byte[] {1, 2, 3});
+        when(studyContextService.loadCurrentUserContext()).thenReturn(context());
+        when(timetableImageValidator.validate(image))
+                .thenReturn(new TimetableImageValidator.ValidatedTimetableImage(new byte[] {1, 2, 3}, "image/png"));
+        when(timetableImageExtractor.extract(eq("Monday 5 to 7"), any(), eq("image/png"), any()))
+                .thenReturn(payload(examDate, "Collections"));
+
+        var extracted = service.extractFromImage("Monday 5 to 7", image);
+
+        assertEquals("Collections", extracted.exams().get(0).getUnits().get(0));
+        assertEquals(0, extracted.issues().size());
         verify(studyPlanDraftService, never()).generateDraft(any(), any());
     }
 
