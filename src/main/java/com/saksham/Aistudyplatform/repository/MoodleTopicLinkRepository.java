@@ -23,4 +23,7 @@ public interface MoodleTopicLinkRepository extends JpaRepository<MoodleTopicLink
             long moodleCourseId);
 
     void deleteByTopic_IdAndUser_Email(Long topicId, String email);
+
+    @EntityGraph(attributePaths = "topic")
+    Optional<MoodleTopicLink> findByTopic_IdAndUser_Email(Long topicId, String email);
 }

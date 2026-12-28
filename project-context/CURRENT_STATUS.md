@@ -32,7 +32,7 @@
 - Phase 7 RAG endpoints: `POST /api/syllabi/chat` searches across all PDFs owned by the authenticated user; `POST /api/syllabi/{id}/chat` remains available for one owned PDF. `SyllabusChatService` retrieves up to five nearest chunks through an email-scoped repository query, calls `GeminiSyllabusAnswerGenerator` with retrieved evidence, and maps only retrieved chunk IDs to PDF filename/page citations. Chat history is not persisted.
 - Phase 8 study plan endpoints: `POST /api/study-plans/draft` returns a validated, unsaved Gemini draft from the requested exam date and weekly availability, plus owner-scoped topics, extracted syllabus pages, and quiz attempt summaries. `POST /api/study-plans` saves a user-reviewed plan and its sessions. `GET /api/study-plans`, `GET /api/study-plans/{id}`, and `DELETE /api/study-plans/{id}` operate only on plans owned by the authenticated account. Session dates/times, availability boundaries, allowed topic references, and overlap are checked before returning an AI draft; saved session ranges and overlaps are checked by the service.
 - Phase 8 persistence: `study_plans` belongs to an `app_users` row; `study_plan_sessions` belongs to one plan. Saving the parent and its sessions is transactional, and deleting a plan removes its sessions through JPA cascade/orphan removal. The AI draft is never persisted automatically.
-- Phase 9 Moodle endpoints: `POST /api/moodle/connection-check`, `POST /api/moodle/imports`, `GET /api/moodle/imports/{id}`, `POST /api/moodle/courses/import`, and `GET /api/moodle/courses`. The job endpoints start an owner-scoped background import and return progress plus the imported/skipped report. The token is held in memory only for the running job.
+- Phase 9 Moodle endpoints: `POST /api/moodle/connection-check`, `POST /api/moodle/imports`, `GET /api/moodle/imports/{id}`, `POST /api/moodle/courses/import`, `GET /api/moodle/courses`, `POST /api/moodle/units/{topicId}/notes`, and `POST /api/moodle/units/{topicId}/chat`. The job endpoints start an owner-scoped background import and return progress plus the imported/skipped report. The token is held in memory only for the running job. A unit note is generated from the unit name and syllabus-listed topic names. Unit chat retrieves reference chunks from that Moodle course only.
 
 ### Frontend
 
@@ -44,7 +44,7 @@
 - Local Next.js rewrite proxy to Spring Boot.
 - `/chat` offers temporary chat across all saved user PDFs. Responses show cited filenames and pages; leaving or refreshing clears the conversation.
 - `/study-plan` collects the exam date and weekly study windows, asks the backend for an unsaved draft, lets the user edit session dates, times, topic names, and goals or remove sessions, and saves only after the explicit “Save reviewed plan” action. It lists saved plans and supports deleting them. This page does not connect to Moodle or a calendar.
-- `/moodle` checks a public HTTPS Moodle site, starts a background import, polls progress, and shows the imported/skipped report, unit topics, and extracted files. The token field is cleared when the job starts and is not stored.
+- `/moodle` checks a public HTTPS Moodle site, starts a background import, polls progress, and shows the imported/skipped report, unit topics, and extracted files. Each unit can generate a note and ask a course-scoped question. The token field is cleared when the job starts and is not stored.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
 - The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
@@ -68,6 +68,8 @@ On 2026-12-25, the Phase 7 full backend suite passed **167 tests**, 0 failures, 
 
 On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. This includes authenticated study plan persistence, list/read/delete, and cross-user isolation tests; Gemini is mocked in automated tests. In `frontend/`, `npm run lint` and `npm run build` both passed, and the production build included `/study-plan`. The page has not yet been manually exercised in a browser with a live Gemini request.
 
+On 2026-12-28, the Phase 9 slice 6 backend suite passed **251 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Gemini and Moodle are mocked. Frontend `npm run lint` and `npm run build` passed. A live Moodle browser check, a live Gemini unit-note or unit-chat check, and a PostgreSQL two-user isolation check for unit study remain unrecorded.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
@@ -83,7 +85,7 @@ On 2026-12-26, the full backend suite passed **196 tests**, 0 failures, 0 errors
 
 ## Phase 9 plan (not implemented)
 
-Phase 9 slices 1 through 4 are merged. Slice 5 starts an owner-scoped in-process import job, lets the frontend poll progress, and returns an imported/skipped report. The Moodle token stays in memory only while that job runs and is discarded when the job finishes, fails, or is interrupted. The token is not saved or logged. Unit notes and course-scoped unit chat remain unimplemented.
+Phase 9 slices 1 through 5 are merged. Slice 6 generates a unit note on demand from the unit name and syllabus-listed topics, and answers unit questions from that course's reference chunks only. Full course files are not sent to Gemini for note generation. Embeddings are used for retrieval and are not sent to the answer prompt. Existing `/chat` and the planner still use uploaded PDFs only. The Moodle token is not saved or logged. Typed planner input remains unimplemented.
 
 ## Next development task
 

@@ -54,6 +54,20 @@ public class SyllabusEmbeddingService {
         return !documents.isEmpty();
     }
 
+    public boolean prepareMoodleReferenceDocuments(String siteHost, long moodleCourseId) {
+        String email = authenticatedEmail();
+        List<SyllabusDocument> documents = syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        email, "MOODLE", siteHost, moodleCourseId)
+                .stream()
+                .filter(document -> "REFERENCE".equals(document.getFileRole()))
+                .toList();
+        for (SyllabusDocument document : documents) {
+            embedMissingChunks(document, email);
+        }
+        return !documents.isEmpty();
+    }
+
     private void embedMissingChunks(SyllabusDocument document, String email) {
         List<SyllabusChunk> chunks = syllabusChunkRepository
                 .findByDocument_IdAndDocument_User_EmailAndEmbeddingIsNullOrderByPageNumberAscChunkIndexAsc(

@@ -16,9 +16,13 @@ import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.NoteResponse;
+import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
+import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
+import com.saksham.Aistudyplatform.service.MoodleUnitStudyService;
 
 import jakarta.validation.Valid;
 
@@ -29,14 +33,17 @@ public class MoodleController {
     private final MoodleConnectionService moodleConnectionService;
     private final MoodleCourseImportService moodleCourseImportService;
     private final MoodleImportJobService moodleImportJobService;
+    private final MoodleUnitStudyService moodleUnitStudyService;
 
     public MoodleController(
             MoodleConnectionService moodleConnectionService,
             MoodleCourseImportService moodleCourseImportService,
-            MoodleImportJobService moodleImportJobService) {
+            MoodleImportJobService moodleImportJobService,
+            MoodleUnitStudyService moodleUnitStudyService) {
         this.moodleConnectionService = moodleConnectionService;
         this.moodleCourseImportService = moodleCourseImportService;
         this.moodleImportJobService = moodleImportJobService;
+        this.moodleUnitStudyService = moodleUnitStudyService;
     }
 
     @PostMapping("/connection-check")
@@ -66,5 +73,18 @@ public class MoodleController {
     @GetMapping("/courses")
     public List<MoodleCourseResponse> listCourses() {
         return moodleCourseImportService.listCourses();
+    }
+
+    @PostMapping("/units/{topicId}/notes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public NoteResponse generateUnitNote(@PathVariable long topicId) {
+        return moodleUnitStudyService.generateUnitNote(topicId);
+    }
+
+    @PostMapping("/units/{topicId}/chat")
+    public SyllabusChatResponse askUnitQuestion(
+            @PathVariable long topicId,
+            @Valid @RequestBody SyllabusChatRequest request) {
+        return moodleUnitStudyService.askUnitQuestion(topicId, request);
     }
 }

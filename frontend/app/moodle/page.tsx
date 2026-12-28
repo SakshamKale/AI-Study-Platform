@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
-import { checkMoodleConnection, getMoodleCourses, getMoodleImportJob, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, startMoodleImport } from "@/lib/api";
+import { chatWithMoodleUnit, checkMoodleConnection, generateMoodleUnitNote, getMoodleCourses, getMoodleImportJob, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, Note, startMoodleImport, SyllabusChatResponse } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
 function isUnauthorized(message: string): boolean {
@@ -23,6 +23,10 @@ export default function MoodleConnectionPage() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [job, setJob] = useState<MoodleImportJob | null>(null);
+  const [unitNotes, setUnitNotes] = useState<Record<number, Note>>({});
+  const [unitQuestions, setUnitQuestions] = useState<Record<number, string>>({});
+  const [unitAnswers, setUnitAnswers] = useState<Record<number, SyllabusChatResponse>>({});
+  const [busyTopicId, setBusyTopicId] = useState<number | null>(null);
 
   useEffect(() => {
     const token = getToken();
@@ -97,6 +101,59 @@ export default function MoodleConnectionPage() {
       setError(message);
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function generateUnitNote(topicId: number) {
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    setBusyTopicId(topicId);
+    setError("");
+    try {
+      const note = await generateMoodleUnitNote(token, topicId);
+      setUnitNotes((current) => ({ ...current, [topicId]: note }));
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to generate this unit note.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setBusyTopicId(null);
+    }
+  }
+
+  async function askUnitQuestion(event: FormEvent<HTMLFormElement>, topicId: number) {
+    event.preventDefault();
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    const question = (unitQuestions[topicId] ?? "").trim();
+    if (!question) {
+      return;
+    }
+    setBusyTopicId(topicId);
+    setError("");
+    try {
+      const answer = await chatWithMoodleUnit(token, topicId, question);
+      setUnitAnswers((current) => ({ ...current, [topicId]: answer }));
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to answer this unit question.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setBusyTopicId(null);
     }
   }
 
@@ -191,7 +248,55 @@ export default function MoodleConnectionPage() {
                     <p>Unit topics</p>
                     <ul>
                       {course.unitTopics.map((topic) => (
-                        <li key={`${course.id}-${topic}`}>{topic}</li>
+                        <li key={`${course.id}-${topic.topicId}`}>
+                          <p>{topic.name}</p>
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            disabled={busyTopicId === topic.topicId}
+                            onClick={() => void generateUnitNote(topic.topicId)}
+                          >
+                            {busyTopicId === topic.topicId ? "Working…" : "Generate note"}
+                          </button>
+                          {unitNotes[topic.topicId] && (
+                            <div>
+                              <strong>{unitNotes[topic.topicId].title}</strong>
+                              <p>{unitNotes[topic.topicId].summary}</p>
+                              <Link href={`/topics/${topic.topicId}`}>Open topic notes</Link>
+                            </div>
+                          )}
+                          <form className="form" onSubmit={(event) => void askUnitQuestion(event, topic.topicId)}>
+                            <div className="field">
+                              <label htmlFor={`unit-question-${topic.topicId}`}>Ask about this unit</label>
+                              <input
+                                id={`unit-question-${topic.topicId}`}
+                                value={unitQuestions[topic.topicId] ?? ""}
+                                onChange={(event) => setUnitQuestions((current) => ({
+                                  ...current,
+                                  [topic.topicId]: event.target.value,
+                                }))}
+                                maxLength={2000}
+                              />
+                            </div>
+                            <button className="button button-primary button-small" type="submit" disabled={busyTopicId === topic.topicId}>
+                              Ask
+                            </button>
+                          </form>
+                          {unitAnswers[topic.topicId] && (
+                            <div>
+                              <p>{unitAnswers[topic.topicId].answer}</p>
+                              {unitAnswers[topic.topicId].citations.length > 0 && (
+                                <ul>
+                                  {unitAnswers[topic.topicId].citations.map((citation) => (
+                                    <li key={`${citation.fileName}-${citation.pageNumber}`}>
+                                      {citation.fileName}, page {citation.pageNumber}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                        </li>
                       ))}
                     </ul>
                   </div>

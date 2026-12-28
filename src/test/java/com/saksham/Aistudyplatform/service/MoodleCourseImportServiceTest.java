@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.exception.MoodleUnavailableException;
 import com.saksham.Aistudyplatform.moodle.MoodleClient;
@@ -71,7 +72,7 @@ class MoodleCourseImportServiceTest {
                 .thenReturn(List.of(new MoodleSectionSummary(3, 1, "Week 1", "Intro", List.of())));
         when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
                 .thenReturn(courseResponse());
-        when(moodleUnitTopicService.listUnitNames("moodle.example.edu", 12)).thenReturn(List.of());
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of());
 
         MoodleCourseImportResponse response = service.importCourses(request());
 
@@ -109,10 +110,15 @@ class MoodleCourseImportServiceTest {
                 .thenReturn(courseResponse());
         when(moodleUnitTopicService.saveUnits(eq("moodle.example.edu"), eq(12L), eq("Java Programming"), anyList()))
                 .thenReturn(List.of("Introduction", "Collections"));
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of(
+                new MoodleUnitTopicResponse(21L, "Introduction"),
+                new MoodleUnitTopicResponse(22L, "Collections")));
 
         MoodleCourseImportResponse response = service.importCourses(request());
 
-        assertEquals(List.of("Introduction", "Collections"), response.courses().get(0).unitTopics());
+        assertEquals(
+                List.of(new MoodleUnitTopicResponse(21L, "Introduction"), new MoodleUnitTopicResponse(22L, "Collections")),
+                response.courses().get(0).unitTopics());
         assertEquals(List.of(), response.skipped());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SyllabusUnit>> units = ArgumentCaptor.forClass(List.class);
@@ -144,10 +150,15 @@ class MoodleCourseImportServiceTest {
                         List.of()));
         when(moodleUnitTopicService.saveUnits(eq("moodle.example.edu"), eq(12L), eq("Java Programming"), anyList()))
                 .thenReturn(List.of("Introduction", "Collections"));
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of(
+                new MoodleUnitTopicResponse(21L, "Introduction"),
+                new MoodleUnitTopicResponse(22L, "Collections")));
 
         MoodleCourseImportResponse response = service.importCourses(request());
 
-        assertEquals(List.of("Introduction", "Collections"), response.courses().get(0).unitTopics());
+        assertEquals(
+                List.of(new MoodleUnitTopicResponse(21L, "Introduction"), new MoodleUnitTopicResponse(22L, "Collections")),
+                response.courses().get(0).unitTopics());
         assertEquals(List.of(), response.skipped());
     }
 
@@ -161,7 +172,7 @@ class MoodleCourseImportServiceTest {
                 .thenThrow(new MoodleUnavailableException("Moodle could not be reached"));
         when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), eq(List.of())))
                 .thenReturn(courseResponse());
-        when(moodleUnitTopicService.listUnitNames("moodle.example.edu", 12)).thenReturn(List.of());
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of());
 
         MoodleCourseImportResponse response = service.importCourses(request());
 

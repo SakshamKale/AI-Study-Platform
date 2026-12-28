@@ -74,6 +74,18 @@ public class NoteService {
         return toResponse(noteRepository.save(note));
     }
 
+    @Transactional
+    public NoteResponse saveGeneratedNote(Long topicId, GeneratedNotePayload payload) {
+        String email = authenticatedEmail();
+        Topic topic = findOwnedTopic(topicId, email);
+        Note note = new Note();
+        note.setTopic(topic);
+        note.setUser(topic.getUser());
+        note.setSource(NoteSource.AI);
+        applyGeneratedPayload(note, payload);
+        return toResponse(noteRepository.save(note));
+    }
+
     @Transactional(readOnly = true)
     public List<NoteResponse> getNotesByTopic(Long topicId) {
         String email = authenticatedEmail();

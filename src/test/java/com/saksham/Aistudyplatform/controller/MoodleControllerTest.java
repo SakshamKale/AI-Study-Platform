@@ -1,6 +1,7 @@
 package com.saksham.Aistudyplatform.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,9 +22,14 @@ import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.NoteResponse;
+import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
+import com.saksham.Aistudyplatform.entity.NoteSource;
+import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
+import com.saksham.Aistudyplatform.service.MoodleUnitStudyService;
 
 @ExtendWith(MockitoExtension.class)
 class MoodleControllerTest {
@@ -37,13 +43,19 @@ class MoodleControllerTest {
     @Mock
     private MoodleImportJobService moodleImportJobService;
 
+    @Mock
+    private MoodleUnitStudyService moodleUnitStudyService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new MoodleController(
-                        moodleConnectionService, moodleCourseImportService, moodleImportJobService))
+                        moodleConnectionService,
+                        moodleCourseImportService,
+                        moodleImportJobService,
+                        moodleUnitStudyService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -96,6 +108,36 @@ class MoodleControllerTest {
                 .andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.status").value("QUEUED"))
                 .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void unitNoteAndChatDoNotReturnAToken() throws Exception {
+        when(moodleUnitStudyService.generateUnitNote(21L)).thenReturn(new NoteResponse(
+                8L, 21L, "Introduction", "Summary", List.of("A"), List.of("B"), List.of("C"), null,
+                NoteSource.AI, null, null));
+        when(moodleUnitStudyService.askUnitQuestion(eq(21L), any()))
+                .thenReturn(new SyllabusChatResponse("Lists store items.", List.of()));
+
+        mockMvc.perform(post("/api/moodle/units/21/notes"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("Introduction"))
+                .andExpect(jsonPath("$.token").doesNotExist());
+        mockMvc.perform(post("/api/moodle/units/21/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"question":"What is a list?"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("Lists store items."))
+                .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void missingMoodleUnitReturnsNotFound() throws Exception {
+        when(moodleUnitStudyService.generateUnitNote(99L)).thenThrow(new TopicNotFoundException(99L));
+
+        mockMvc.perform(post("/api/moodle/units/99/notes"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

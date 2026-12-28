@@ -141,6 +141,7 @@ export type MoodleSection = {
   summary: string;
   modules: MoodleModule[];
 };
+export type MoodleUnitTopic = { topicId: number; name: string };
 export type MoodleCourse = {
   id: number;
   siteHost: string;
@@ -149,7 +150,7 @@ export type MoodleCourse = {
   shortName: string;
   summary: string;
   sections: MoodleSection[];
-  unitTopics: string[];
+  unitTopics: MoodleUnitTopic[];
   files: { fileName: string; role: string; pageCount: number; characterCount: number }[];
 };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
@@ -247,6 +248,14 @@ export const getMoodleImportJob = (token: string, jobId: number) =>
   request<MoodleImportJob>(`/moodle/imports/${jobId}`, { headers: authHeaders(token) });
 export const getMoodleCourses = (token: string) =>
   request<MoodleCourse[]>("/moodle/courses", { headers: authHeaders(token) });
+export const generateMoodleUnitNote = (token: string, topicId: number) =>
+  request<Note>(`/moodle/units/${topicId}/notes`, { method: "POST", headers: authHeaders(token) });
+export const chatWithMoodleUnit = (token: string, topicId: number, question: string) =>
+  request<SyllabusChatResponse>(`/moodle/units/${topicId}/chat`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ question }),
+  });
 export const checkMoodleConnection = (token: string, siteUrl: string, moodleToken: string) =>
   request<MoodleConnectionCheck>("/moodle/connection-check", {
     method: "POST",
