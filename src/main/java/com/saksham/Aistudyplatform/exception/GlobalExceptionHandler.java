@@ -172,4 +172,14 @@ public ResponseEntity<String> handleValidationErrors(
     public ResponseEntity<String> handleMoodleUnavailable(MoodleUnavailableException ex) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body("Moodle could not be reached");
     }
+
+    @ExceptionHandler(MoodleImportJobNotFoundException.class)
+    public ResponseEntity<String> handleMoodleImportJobNotFound(MoodleImportJobNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+
+    @ExceptionHandler(MoodleImportAlreadyRunningException.class)
+    public ResponseEntity<String> handleMoodleImportAlreadyRunning(MoodleImportAlreadyRunningException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+    }
 }

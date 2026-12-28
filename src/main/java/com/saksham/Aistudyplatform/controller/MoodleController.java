@@ -2,18 +2,23 @@ package com.saksham.Aistudyplatform.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
+import com.saksham.Aistudyplatform.service.MoodleImportJobService;
 
 import jakarta.validation.Valid;
 
@@ -23,12 +28,15 @@ public class MoodleController {
 
     private final MoodleConnectionService moodleConnectionService;
     private final MoodleCourseImportService moodleCourseImportService;
+    private final MoodleImportJobService moodleImportJobService;
 
     public MoodleController(
             MoodleConnectionService moodleConnectionService,
-            MoodleCourseImportService moodleCourseImportService) {
+            MoodleCourseImportService moodleCourseImportService,
+            MoodleImportJobService moodleImportJobService) {
         this.moodleConnectionService = moodleConnectionService;
         this.moodleCourseImportService = moodleCourseImportService;
+        this.moodleImportJobService = moodleImportJobService;
     }
 
     @PostMapping("/connection-check")
@@ -41,6 +49,18 @@ public class MoodleController {
     public MoodleCourseImportResponse importCourses(
             @Valid @RequestBody MoodleConnectionCheckRequest request) {
         return moodleCourseImportService.importCourses(request);
+    }
+
+    @PostMapping("/imports")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public MoodleImportJobResponse startImport(
+            @Valid @RequestBody MoodleConnectionCheckRequest request) {
+        return moodleImportJobService.start(request);
+    }
+
+    @GetMapping("/imports/{jobId}")
+    public MoodleImportJobResponse getImport(@PathVariable long jobId) {
+        return moodleImportJobService.get(jobId);
     }
 
     @GetMapping("/courses")

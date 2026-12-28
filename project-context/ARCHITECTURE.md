@@ -170,8 +170,10 @@ become topics. Slice 4 downloads supported PDF, DOCX, PPTX, and XLSX files from
 the verified Moodle host, extracts text, stores syllabus or reference roles on
 the existing document/page model, and chunks reference text. The token is sent
 in the POST body, not the file URL, and is not saved or logged. Existing chat
-and planner context ignore Moodle files until course-scoped unit chat. Background
-import jobs, unit notes, and planner input are later slices.
+and planner context ignore Moodle files until course-scoped unit chat. Slice 5
+starts an in-process owner-scoped import job, stores progress and the
+imported/skipped report without the token, and discards the in-memory token when
+the job ends. Unit notes and planner input are later slices.
 
 The planned import flow validates a public HTTPS Moodle host, verifies a
 web-service token, and later starts an owner-scoped in-process job. The token

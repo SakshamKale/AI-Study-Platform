@@ -43,6 +43,12 @@ public class MoodleCourseImportService {
     }
 
     public MoodleCourseImportResponse importCourses(MoodleConnectionCheckRequest request) {
+        return importCourses(request, null);
+    }
+
+    public MoodleCourseImportResponse importCourses(
+            MoodleConnectionCheckRequest request,
+            MoodleImportProgress progress) {
         String siteUrl = moodleUrlValidator.validateAndNormalize(request.getSiteUrl());
         MoodleSiteInfo siteInfo = moodleClient.getSiteInfo(siteUrl, request.getToken());
         requireReadAccess(siteInfo);
@@ -51,6 +57,10 @@ public class MoodleCourseImportService {
                 siteUrl, request.getToken(), siteInfo.userId());
         List<MoodleCourseResponse> imported = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
+        int totalCourses = Math.min(courses.size(), MAX_COURSES);
+        if (progress != null) {
+            progress.onCoursesListed(totalCourses);
+        }
 
         int index = 0;
         for (MoodleCourseSummary course : courses) {
@@ -87,6 +97,9 @@ public class MoodleCourseImportService {
                     saved,
                     unitTopicsFor(saved, sections, contentsRead, course, files.syllabusText(), skipped),
                     files.files()));
+            if (progress != null) {
+                progress.onCourseFinished(index, totalCourses, courseLabel(course));
+            }
         }
         return new MoodleCourseImportResponse(List.copyOf(imported), List.copyOf(skipped));
     }
