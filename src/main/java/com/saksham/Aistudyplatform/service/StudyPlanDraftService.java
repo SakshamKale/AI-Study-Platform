@@ -36,7 +36,10 @@ public class StudyPlanDraftService {
     }
 
     public StudyPlanDraftResponse generateDraft(StudyPlanDraftRequest request) {
-        StudyContextSnapshot context = studyContextService.loadCurrentUserContext();
+        return generateDraft(request, studyContextService.loadCurrentUserContext());
+    }
+
+    public StudyPlanDraftResponse generateDraft(StudyPlanDraftRequest request, StudyContextSnapshot context) {
         if (context.topics().isEmpty()) {
             throw new StudyPlanPrerequisiteException("Add at least one topic before generating a study plan");
         }

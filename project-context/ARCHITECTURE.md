@@ -178,7 +178,10 @@ syllabus-listed topic names parsed from saved syllabus text. It does not send
 full course files to Gemini. Unit chat embeds and retrieves only that course's
 reference chunks, then answers with the existing citation flow. Embeddings are
 not included in the answer prompt. Existing `/chat` and planner context still
-ignore Moodle files. Planner input is a later slice.
+ignore Moodle files. Slice 7 accepts typed free-time and exam-timetable text,
+extracts exams, dates, units, and weekly windows, validates those details
+against owned topics, and returns the existing unsaved draft. Timetable image
+extraction is a later slice.
 
 The planned import flow validates a public HTTPS Moodle host, verifies a
 web-service token, and later starts an owner-scoped in-process job. The token
@@ -431,6 +434,7 @@ All endpoints require the existing JWT and use the email from the authenticated 
 | Method | Path | Behavior |
 |---|---|---|
 | POST | `/api/study-plans/draft` | Generate an unsaved schedule from `{ examDate, weeklyAvailability }`; return `{ examDate, sessions }` |
+| POST | `/api/study-plans/from-text` | Parse typed `{ freeTimeText, timetableText }`, validate extracted dates and owned units, and return the same unsaved `{ examDate, sessions }` draft |
 | POST | `/api/study-plans` | Persist the reviewed `{ examDate, sessions }`; return the saved plan (`201 Created`) |
 | GET | `/api/study-plans` | List the current user's saved plans with sessions |
 | GET | `/api/study-plans/{id}` | Read one owned plan; missing or non-owned IDs return `404` |

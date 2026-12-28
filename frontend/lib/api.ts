@@ -212,6 +212,12 @@ export const reviewFlashcard = (token: string, flashcardId: number, rating: Flas
 export const getFlashcardReviews = (token: string, flashcardId: number) => request<FlashcardReview[]>(`/flashcards/${flashcardId}/reviews`, { headers: authHeaders(token) });
 export const generateStudyPlanDraft = (token: string, input: StudyPlanDraftInput) =>
   request<StudyPlanDraft>("/study-plans/draft", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
+export const generateStudyPlanDraftFromText = (token: string, freeTimeText: string, timetableText: string) =>
+  request<StudyPlanDraft>("/study-plans/from-text", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ freeTimeText, timetableText }),
+  });
 export const saveStudyPlan = (token: string, input: StudyPlanSaveInput) =>
   request<StudyPlan>("/study-plans", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });
 export const getStudyPlans = (token: string) => request<StudyPlan[]>("/study-plans", { headers: authHeaders(token) });

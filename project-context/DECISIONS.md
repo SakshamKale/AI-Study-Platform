@@ -76,3 +76,4 @@
 - Extract PDF, DOCX, PPTX, and XLSX under the current safety limits. Syllabus text can enter the planner. Other files are chunked for course chat and are not embedded during import.
 - Run the import as an in-process job with progress and an imported/skipped report. Generate unit notes on demand. Retrieve unit-chat evidence from that course only.
 - Typed free-time text and one timetable image feed the existing unsaved draft and Save action. Voice input is deferred.
+- Slice 7 accepts typed free-time and timetable text only. Extracted exam dates must be future dates, and each extracted unit must match one owned topic before the existing planner creates an unsaved draft. Image extraction and a separate correction form remain slice 8.
