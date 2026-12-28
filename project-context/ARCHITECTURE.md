@@ -188,23 +188,27 @@ validation issues for learner correction, and then continues through the Slice
 
 After Phase 9, `POST /api/moodle/courses/available` lists the courses visible to
 the token without importing them. Import start requires chosen `courseIds` and
-imports only those courses. After the chosen courses import, missing unit notes
-are generated automatically. On-demand `POST /api/moodle/units/{topicId}/notes`
+imports only those courses. After the chosen courses import, the syllabus is
+read and unit topics are created even when the course has no teacher notes. A
+syllabus page can supply unit text from its Moodle HTML file. Supported PDF and
+Office teacher notes are imported as reference files. URL activities, default
+pages, forums, PNG, `.ppt`, and other non-note content are skipped without an
+on-screen error. Automatic unit-note generation runs only when the course has
+at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
 remains available. Download URL validation keeps the raw encoded path so names
 such as `Java Practical Notes.pdf` stay downloadable. A repeated Moodle filename
-in one course is imported and listed once. PNG and `.ppt` files stay skipped.
-There is no separate file picker.
+in one course is imported and listed once. There is no separate file picker.
 
 The import flow validates a public HTTPS Moodle host, verifies a
 web-service token, lists available courses, and starts an owner-scoped in-process
 job for the chosen courses. The token stays in memory and is discarded when the
 job ends. A course becomes a subject string on `Topic`. Syllabus units become
-topics under that subject. Syllabus files provide unit context. Other supported
-PDF and Office files are extracted and chunked as reference material for
-course-scoped chat. Embeddings stay on the existing first-chat path. Unit notes
-use the unit name and syllabus topics. Typed planner text and one timetable
-image produce the existing unsaved draft, which the learner saves explicitly.
-Voice input is deferred.
+topics under that subject. Syllabus files and syllabus pages provide unit
+context. Other supported PDF and Office files are extracted and chunked as
+reference material for course-scoped chat. Embeddings stay on the existing
+first-chat path. Unit notes use the unit name and syllabus topics. Typed planner
+text and one timetable image produce the existing unsaved draft, which the
+learner saves explicitly. Voice input is deferred.
 
 ### Authenticated syllabus/PDF endpoints
 
@@ -412,13 +416,13 @@ Hibernate schema handling is `spring.jpa.hibernate.ddl-auto=update`. No database
 - `StudyContextServiceTest`, `StudyPlanDraftServiceTest`, and `GeminiStudyPlanGeneratorTest`: owner-context mapping, empty-context handling, schedule validation, topic/date/time/availability/overlap checks, structured response parsing, and invalid model output.
 - `StudyPlanServiceTest` and `StudyPlanControllerTest`: transactional save mapping, date/time/overlap validation, owner-scoped list/get/delete, and endpoint response statuses.
 - `StudyPlanFlowIntegrationTest`: real JWT filter-chain flow for plan save/list/get/delete, persistence of child sessions, and cross-user `404` isolation against PostgreSQL; Gemini is not called in this integration test.
-- Moodle unit tests cover connection checks, available-course listing, chosen-course import, encoded PDF download URLs, repeated filename handling, PNG/`.ppt` skips, in-memory token discard, automatic unit-note skip when a note already exists, and controller responses that omit the token.
+- Moodle unit tests cover connection checks, available-course listing, chosen-course import, encoded PDF download URLs, repeated filename handling, quiet skips for PNG/`.ppt` and non-note pages or URLs, syllabus-page topic creation without teacher notes, automatic unit-note skip when a course has no teacher notes or a unit already has a note, in-memory token discard, and controller responses that omit the token.
 
 There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 slices 1 through 8 are merged. A later Moodle change lets the learner choose courses and generates missing unit notes after import; live Moodle and browser verification remain. Observability, CI, caching, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented. Phase 10 has not started.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 slices 1 through 8 are merged. Later Moodle changes let the learner choose courses, create syllabus topics without teacher notes, and generate automatic unit notes only when teacher notes were imported; live Moodle and browser verification remain. Observability, CI, caching, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented. Phase 10 has not started.
 
 ## Phase 8 study planner
 

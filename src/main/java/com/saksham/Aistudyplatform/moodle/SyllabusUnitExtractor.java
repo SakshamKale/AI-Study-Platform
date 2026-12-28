@@ -40,6 +40,10 @@ public final class SyllabusUnitExtractor {
         return parseUnits(text);
     }
 
+    public static String plainText(String html) {
+        return stripHtml(html).replace('\u00a0', ' ').trim();
+    }
+
     private static SyllabusText findSyllabus(List<MoodleSectionSummary> sections) {
         if (sections == null) {
             return null;

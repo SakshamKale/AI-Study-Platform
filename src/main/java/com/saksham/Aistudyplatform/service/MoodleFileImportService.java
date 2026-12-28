@@ -1,5 +1,6 @@
 package com.saksham.Aistudyplatform.service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import com.saksham.Aistudyplatform.moodle.MoodleClient;
 import com.saksham.Aistudyplatform.moodle.MoodleFileSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleModuleSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleSectionSummary;
+import com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor;
 
 @Service
 public class MoodleFileImportService {
@@ -57,16 +59,19 @@ public class MoodleFileImportService {
             return new MoodleFileImportResult(List.of(), "", List.copyOf(skipped));
         }
 
-        int seen = 0;
+        int importedCount = 0;
         Set<String> importedNames = new LinkedHashSet<>();
         for (MoodleSectionSummary section : sections) {
             for (MoodleModuleSummary module : section.modules()) {
+                boolean syllabusModule = isSyllabus(section.name(), module.name());
+                if (!syllabusModule && !noteModule(module.moduleType())) {
+                    continue;
+                }
                 for (MoodleFileSummary file : module.files()) {
-                    if (seen >= MAX_FILES) {
+                    if (importedCount >= MAX_FILES) {
                         skipped.add(courseLabel + ": file limit reached. Remaining files were not imported.");
                         return new MoodleFileImportResult(List.copyOf(imported), syllabusText, List.copyOf(skipped));
                     }
-                    seen++;
                     String fileName = safeFileName(file.fileName());
                     String extension = extension(fileName);
                     if (!supported(extension) && isPdfMime(file.mimeType())) {
@@ -75,8 +80,8 @@ public class MoodleFileImportService {
                             fileName = fileName + ".pdf";
                         }
                     }
-                    if (!supported(extension)) {
-                        skipped.add(courseLabel + ": " + fileName + " is not a supported PDF or Office file.");
+                    boolean syllabusHtml = syllabusModule && htmlFile(fileName, file.mimeType());
+                    if (!supported(extension) && !syllabusHtml) {
                         continue;
                     }
                     if (importedNames.contains(fileName.toLowerCase(Locale.ROOT))) {
@@ -92,18 +97,21 @@ public class MoodleFileImportService {
                             skipped.add(courseLabel + ": " + fileName + " is larger than the file size limit.");
                             continue;
                         }
-                        List<SyllabusPageResponse> pages = extract(fileName, extension, bytes);
-                        String role = syllabusRole(module.name(), fileName) ? "SYLLABUS" : "REFERENCE";
+                        List<SyllabusPageResponse> pages = syllabusHtml
+                                ? htmlPages(bytes)
+                                : extract(fileName, extension, bytes);
+                        String role = syllabusModule || syllabusRole(module.name(), fileName) ? "SYLLABUS" : "REFERENCE";
                         imported.add(moodleFileStore.saveExtractedFile(
                                 siteHost,
                                 moodleCourseId,
                                 module.id(),
                                 fileName,
-                                contentType(extension),
+                                syllabusHtml ? "text/html" : contentType(extension),
                                 bytes.length,
                                 role,
                                 pages));
                         importedNames.add(fileName.toLowerCase(Locale.ROOT));
+                        importedCount++;
                         if ("SYLLABUS".equals(role) && syllabusText.isBlank()) {
                             syllabusText = joinPages(pages);
                         }
@@ -129,12 +137,39 @@ public class MoodleFileImportService {
         return officeTextExtractor.extract(fileName, bytes);
     }
 
+    private List<SyllabusPageResponse> htmlPages(byte[] bytes) {
+        String text = SyllabusUnitExtractor.plainText(new String(bytes, StandardCharsets.UTF_8));
+        return List.of(new SyllabusPageResponse(1, text));
+    }
+
     private boolean syllabusRole(String moduleName, String fileName) {
         return containsSyllabus(moduleName) || containsSyllabus(fileName);
     }
 
+    private boolean isSyllabus(String sectionName, String moduleName) {
+        return containsSyllabus(sectionName) || containsSyllabus(moduleName);
+    }
+
     private boolean containsSyllabus(String value) {
         return value != null && value.toLowerCase(Locale.ROOT).contains("syllabus");
+    }
+
+    private boolean noteModule(String moduleType) {
+        if (moduleType == null || moduleType.isBlank()) {
+            return true;
+        }
+        String type = moduleType.toLowerCase(Locale.ROOT);
+        return "resource".equals(type)
+                || "folder".equals(type)
+                || "book".equals(type)
+                || "imscp".equals(type);
+    }
+
+    private boolean htmlFile(String fileName, String mimeType) {
+        String extension = extension(fileName);
+        return "html".equals(extension)
+                || "htm".equals(extension)
+                || (mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("html"));
     }
 
     private boolean isPdfMime(String mimeType) {

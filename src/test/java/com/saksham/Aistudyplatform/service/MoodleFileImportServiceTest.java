@@ -150,11 +150,7 @@ class MoodleFileImportServiceTest {
                 true);
 
         assertEquals(List.of(), result.files());
-        assertEquals(
-                List.of(
-                        "Java Programming: diagram.png is not a supported PDF or Office file.",
-                        "Java Programming: week1.ppt is not a supported PDF or Office file."),
-                result.skipped());
+        assertEquals(List.of(), result.skipped());
         verify(moodleClient, never()).downloadFile(any(), any(), any());
     }
 
@@ -170,10 +166,78 @@ class MoodleFileImportServiceTest {
                 true);
 
         assertEquals(List.of(), result.files());
-        assertEquals(
-                List.of("Java Programming: notes.zip is not a supported PDF or Office file."),
-                result.skipped());
+        assertEquals(List.of(), result.skipped());
         verify(moodleClient, never()).downloadFile(any(), any(), any());
+    }
+
+    @Test
+    void readsASyllabusPageAndIgnoresSubmissionUrlsAndDefaultPages() {
+        when(moodleClient.downloadFile(
+                eq("https://moodle.example.edu"),
+                eq("token-value"),
+                eq("https://moodle.example.edu/webservice/pluginfile.php/8/mod_page/content/index.html")))
+                .thenReturn("<p>Unit 1: Introduction</p><p>Unit 2: Collections</p>".getBytes());
+        when(moodleFileStore.saveExtractedFile(
+                eq("moodle.example.edu"), eq(12L), eq(8L), eq("index.html"),
+                eq("text/html"), anyLong(), eq("SYLLABUS"), any()))
+                .thenReturn(new MoodleImportedFileResponse(4L, "index.html", "SYLLABUS", 1, 40));
+
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Java Practical",
+                List.of(section(
+                        new MoodleModuleSummary(
+                                8,
+                                "Course Syllabus",
+                                "page",
+                                "",
+                                "",
+                                List.of(new MoodleFileSummary(
+                                        "index.html",
+                                        "https://moodle.example.edu/webservice/pluginfile.php/8/mod_page/content/index.html",
+                                        80,
+                                        "text/html"))),
+                        new MoodleModuleSummary(
+                                9,
+                                "Submit practical URL",
+                                "url",
+                                "",
+                                "https://forms.example.edu/submit",
+                                List.of()),
+                        new MoodleModuleSummary(
+                                10,
+                                "Announcements",
+                                "forum",
+                                "",
+                                "",
+                                List.of()),
+                        new MoodleModuleSummary(
+                                11,
+                                "Welcome",
+                                "page",
+                                "",
+                                "",
+                                List.of(new MoodleFileSummary(
+                                        "index.html",
+                                        "https://moodle.example.edu/webservice/pluginfile.php/11/mod_page/content/index.html",
+                                        40,
+                                        "text/html"))))),
+                true);
+
+        assertEquals(List.of("index.html"), result.files().stream().map(MoodleImportedFileResponse::fileName).toList());
+        assertTrue(result.syllabusText().contains("Unit 1: Introduction"));
+        assertEquals(List.of(), result.skipped());
+        verify(moodleClient).downloadFile(
+                eq("https://moodle.example.edu"),
+                eq("token-value"),
+                eq("https://moodle.example.edu/webservice/pluginfile.php/8/mod_page/content/index.html"));
+        verify(moodleClient, never()).downloadFile(
+                eq("https://moodle.example.edu"),
+                eq("token-value"),
+                eq("https://moodle.example.edu/webservice/pluginfile.php/11/mod_page/content/index.html"));
     }
 
     @Test

@@ -289,7 +289,7 @@ export default function MoodleConnectionPage() {
         {courses.length > 0 && (
           <section aria-label="Imported Moodle courses">
             <h2>Imported courses</h2>
-            <p>Each course is stored as a subject. Syllabus units become topics. Sections organize the course resources. Supported PDF and Office files are extracted. Unit notes are generated after import.</p>
+            <p>Each course is stored as a subject. Syllabus units become topics even when the course has no teacher notes. Sections organize the course resources. Supported PDF and Office notes are extracted. Unit notes are generated after import only when teacher notes are present.</p>
             {courses.map((course) => (
               <article key={course.id}>
                 <h3>{course.subjectName}</h3>
