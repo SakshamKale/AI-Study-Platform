@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, and study workspace changes are merged on `main`. The unit heading wrap fix is in an open pull request. This working tree keeps that fix and moves the `/study` chat composer to the bottom of the center column. Phase 8's manual browser verification and commit status remains as recorded below.
+- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, study workspace, and complete unit heading changes are merged on `main`. This working tree moves the `/study` chat composer to the bottom of the center column. Phase 8's manual browser verification and commit status remains as recorded below.
 
 ## What works now
 
@@ -110,8 +110,8 @@ On 2026-12-28, the study chat composer change passed frontend `npm run lint` and
 
 Phase 9 slices 1 through 8 are merged. Slice 8 extracts typed or image timetable details, lets the learner correct them, and continues through the existing unsaved planner draft. Backend validation remains authoritative for exam dates and owned unit matches. The draft is not saved until the existing Save action. Voice input remains deferred. The Moodle token is not saved or logged.
 
-After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen and opened a study workspace after Moodle import. This working tree rejoins wrapped syllabus lines so the right panel shows complete unit headings. Generated AI note placement is still undecided. Phase 10 has not started.
+After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen, opened a study workspace after Moodle import, and rejoined wrapped syllabus lines so the right panel shows complete unit headings. This working tree keeps the chat composer at the bottom of the center column. Generated AI note placement is still undecided. Phase 10 has not started.
 
 ## Next development task
 
-Next, review the unit heading fix: open `/study`, select a unit whose syllabus text wraps across PDF lines, and confirm the right panel shows each heading in full. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10 until this change is reviewed.
+Next, review the study chat composer: open `/study`, confirm the composer stays at the bottom of the center column, the plus control uploads a unit PDF, Enter sends the question, and the right panel still shows complete unit headings. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10 until this change is reviewed.
