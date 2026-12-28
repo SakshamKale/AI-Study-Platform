@@ -50,7 +50,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
 | `frontend/app/moodle/page.tsx` | Read-only Moodle connection, course choice, and chosen-course import; a finished import opens the study workspace |
-| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload, and floating quiz and flashcard actions. The three-column layout styles load with this page |
+| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload, and floating quiz and flashcard actions. The three-column layout styles load with this page. Unit headings are rejoined from wrapped syllabus lines before they are shown |
 | `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
 | `frontend/components/StudyPlanClient.tsx` | Typed or image planner extraction, extracted-detail correction, exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
