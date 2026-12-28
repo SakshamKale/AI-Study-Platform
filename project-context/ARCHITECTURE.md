@@ -196,7 +196,9 @@ headings on one line, each practical still becomes its own topic with a unique
 key. A syllabus page can supply that text from its Moodle HTML file. Supported PDF and
 Office teacher notes are imported as reference files. URL activities, default
 pages, forums, PNG, `.ppt`, and other non-note content are skipped without an
-on-screen error. Automatic unit-note generation runs only when the course has
+on-screen error. A single file that fails to import is also omitted from the
+Moodle screen. A failure that stops the whole course import is still shown.
+Automatic unit-note generation runs only when the course has
 at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
 remains available. Download URL validation keeps the raw encoded path so names
 such as `Java Practical Notes.pdf` stay downloadable. A repeated Moodle filename

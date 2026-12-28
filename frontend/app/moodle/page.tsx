@@ -12,6 +12,10 @@ function isUnauthorized(message: string): boolean {
   return normalized.includes("unauthorized") || normalized.includes("401");
 }
 
+function visibleSkipped(items: string[]): string[] {
+  return items.filter((item) => !item.endsWith(" could not be imported."));
+}
+
 export default function MoodleConnectionPage() {
   const router = useRouter();
   const [siteUrl, setSiteUrl] = useState("");
@@ -123,7 +127,7 @@ export default function MoodleConnectionPage() {
         current = await getMoodleImportJob(token, started.id);
         setJob(current);
       }
-      setSkipped(current.skipped);
+      setSkipped(visibleSkipped(current.skipped));
       if (current.status === "COMPLETED") {
         const loaded = await getMoodleCourses(token);
         setCourses(loaded);
