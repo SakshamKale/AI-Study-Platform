@@ -1,0 +1,33 @@
+.study-plan-page {
+  max-width: 760px;
+}
+
+.study-plan-form-panel,
+.study-plan-result,
+.study-plan-page .saved-plan-card,
+.study-plan-page .panel,
+.study-plan-page .empty {
+  border-radius: 6px;
+}
+
+.study-plan-page .field input,
+.study-plan-page .button {
+  border-radius: 4px;
+}
+
+.study-plan-result {
+  margin-top: 22px;
+}
+
+.study-plan-text {
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fbfaf7;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

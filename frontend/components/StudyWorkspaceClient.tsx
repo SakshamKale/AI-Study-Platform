@@ -364,9 +364,26 @@ export function StudyWorkspaceClient() {
           )}
         </section>
 
-        <aside className="study-right" aria-label="Unit headings">
+        <aside className="study-right" aria-label="Study context">
+          <p className="eyebrow">Study context</p>
+          <h2>{selectedUnit?.name ?? "Select a unit"}</h2>
+          <div className="study-tools">
+            <p className="study-tools-label">Study tools</p>
+            <ul className="study-tools-list">
+              <li><Link href="/study-plan">Create plan</Link></li>
+              <li>
+                <button type="button" disabled={!selectedUnit} onClick={() => setOverlay("quiz")}>
+                  Quiz
+                </button>
+              </li>
+              <li>
+                <button type="button" disabled={!selectedUnit} onClick={() => setOverlay("flashcards")}>
+                  Flashcards
+                </button>
+              </li>
+            </ul>
+          </div>
           <p className="eyebrow">This unit</p>
-          <h2>{selectedUnit?.name ?? "Headings"}</h2>
           {(workspace?.listedTopics ?? []).length === 0 ? (
             <p className="loading">No headings were listed under this unit.</p>
           ) : (
@@ -375,16 +392,6 @@ export function StudyWorkspaceClient() {
             </ul>
           )}
         </aside>
-      </div>
-
-      <div className="study-float-actions">
-        <Link className="button button-secondary" href="/study-plan">Create plan</Link>
-        <button className="button button-secondary" type="button" disabled={!selectedUnit} onClick={() => setOverlay("flashcards")}>
-          Flashcards
-        </button>
-        <button className="button button-primary" type="button" disabled={!selectedUnit} onClick={() => setOverlay("quiz")}>
-          Quiz
-        </button>
       </div>
 
       {overlay && selectedUnit && (

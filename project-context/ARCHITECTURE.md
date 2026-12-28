@@ -45,14 +45,15 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Location | Responsibility |
 |---|---|
+| `frontend/app/globals.css` | Shared colors, type, spacing, and sharp controls used by every screen, matching the study workspace look |
 | `frontend/app/login/page.tsx` | Login form and JWT session creation |
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
 | `frontend/app/moodle/page.tsx` | Read-only Moodle connection, course choice, and chosen-course import; a finished import opens the study workspace |
-| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload from the chat composer, confirmed delete for a chat and a subject, and floating quiz and flashcard actions. The three-column layout styles load with this page. Unit headings are rejoined from wrapped syllabus lines before they are shown |
+| `frontend/app/study/page.tsx` | Study workspace with a dark left course list, center unit chat, unit PDF upload from the chat composer, confirmed delete for a chat and a subject, and a right Study context panel. Create plan, Quiz, and Flashcards sit in that right panel with the unit headings. The three-column layout styles load with this page. Unit headings are rejoined from wrapped syllabus lines before they are shown |
 | `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
-| `frontend/components/StudyPlanClient.tsx` | Typed or image planner extraction, extracted-detail correction, exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
+| `frontend/components/StudyPlanClient.tsx` | Hours-per-day and exam-date form, optional timetable image or file, direct plan creation and save, plan text display, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
 | `frontend/components/SubjectDetailClient.tsx` | Subject header (`Rename subject` menu), add-topic form (auto-sending subject), syllabus PDF upload with inline alerts and AI topic-suggestion review, inline topic edit, and topic actions menu |
 | `frontend/components/ActionMenu.tsx` | Accessible three-dot menu supporting mouse, touch, keyboard arrows, Escape, and click-outside |
@@ -468,7 +469,7 @@ All endpoints require the existing JWT and use the email from the authenticated 
 | POST | `/api/study-plans/draft` | Generate an unsaved schedule from `{ examDate, weeklyAvailability }`; return `{ examDate, sessions }` |
 | POST | `/api/study-plans/from-text` | Parse typed `{ freeTimeText, timetableText }`, validate extracted dates and owned units, and return the same unsaved `{ examDate, sessions }` draft |
 | POST | `/api/study-plans/extract-text` | Extract typed free-time and timetable details and return exams, weekly windows, and validation issues for correction |
-| POST | `/api/study-plans/extract-image` | Extract free-time text plus one JPEG/PNG timetable image; unreadable images return `422`; the image is not stored |
+| POST | `/api/study-plans/extract-image` | Extract free-time text plus one JPEG/PNG timetable image or one PDF timetable file; unreadable files return `422`; the upload is not stored |
 | POST | `/api/study-plans/from-details` | Revalidate corrected exams and weekly windows, then return the existing unsaved `{ examDate, sessions }` draft |
 | POST | `/api/study-plans` | Persist the reviewed `{ examDate, sessions }`; return the saved plan (`201 Created`) |
 | GET | `/api/study-plans` | List the current user's saved plans with sessions |
@@ -488,7 +489,7 @@ study_plans 1 ─── * study_plan_sessions
 
 ### Frontend flow and limits
 
-The `/study-plan` page asks for an exam date and one or more weekly availability windows, or for typed free time plus a typed timetable or one timetable image. Extracted exams and windows can be corrected before a draft is created. It displays generated sessions so the user can edit dates, times, topic labels, and goals or remove a session, then requires the separate **Save reviewed plan** action. Saved plans load from the backend after page refresh and can be deleted. The UI does not provide calendar export/sync, Moodle authorization, plan editing after save, user-selected syllabi, or chat history integration.
+The `/study-plan` page asks for hours per day and the exam date, and optionally a timetable image or file. The frontend turns hours per day into daily 09:00 windows, creates the plan through the existing draft APIs, saves it immediately, and shows the plan as text. Extract-correction and draft-review screens are not shown. Saved plans load from the backend after page refresh and can be deleted. The UI does not provide calendar export/sync, Moodle authorization, plan editing after save, user-selected syllabi, or chat history integration.
 
 ### Verification
 

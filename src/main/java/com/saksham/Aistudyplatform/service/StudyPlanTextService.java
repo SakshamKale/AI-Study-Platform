@@ -22,8 +22,11 @@ import com.saksham.Aistudyplatform.dto.StudyPlanDraftResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanExtractResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanTextRequest;
 import com.saksham.Aistudyplatform.dto.StudyTopicContext;
+import com.saksham.Aistudyplatform.dto.SyllabusPageResponse;
 import com.saksham.Aistudyplatform.exception.InvalidStudyPlanException;
 import com.saksham.Aistudyplatform.exception.StudyPlanPrerequisiteException;
+import com.saksham.Aistudyplatform.exception.SyllabusExtractionException;
+import com.saksham.Aistudyplatform.exception.UnreadableTimetableImageException;
 
 @Service
 public class StudyPlanTextService {
@@ -33,18 +36,21 @@ public class StudyPlanTextService {
     private final TimetableImageExtractor timetableImageExtractor;
     private final TimetableImageValidator timetableImageValidator;
     private final StudyPlanDraftService studyPlanDraftService;
+    private final PdfTextExtractor pdfTextExtractor;
 
     public StudyPlanTextService(
             StudyContextService studyContextService,
             PlannerInputExtractor plannerInputExtractor,
             TimetableImageExtractor timetableImageExtractor,
             TimetableImageValidator timetableImageValidator,
-            StudyPlanDraftService studyPlanDraftService) {
+            StudyPlanDraftService studyPlanDraftService,
+            PdfTextExtractor pdfTextExtractor) {
         this.studyContextService = studyContextService;
         this.plannerInputExtractor = plannerInputExtractor;
         this.timetableImageExtractor = timetableImageExtractor;
         this.timetableImageValidator = timetableImageValidator;
         this.studyPlanDraftService = studyPlanDraftService;
+        this.pdfTextExtractor = pdfTextExtractor;
     }
 
     public StudyPlanDraftResponse generateDraftFromText(StudyPlanTextRequest request) {
@@ -62,10 +68,52 @@ public class StudyPlanTextService {
             throw new InvalidStudyPlanException("Free-time text is required");
         }
         StudyContextSnapshot context = ownedContext();
+        if (isPdf(image)) {
+            GeneratedPlannerInputPayload extracted = plannerInputExtractor.extract(
+                    freeTimeText.trim(), pdfTimetableText(image), context.topics());
+            return toExtractResponse(extracted, context.topics());
+        }
         TimetableImageValidator.ValidatedTimetableImage validated = timetableImageValidator.validate(image);
         GeneratedPlannerInputPayload extracted = timetableImageExtractor.extract(
                 freeTimeText.trim(), validated.bytes(), validated.mimeType(), context.topics());
         return toExtractResponse(extracted, context.topics());
+    }
+
+    private boolean isPdf(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return false;
+        }
+        try {
+            byte[] bytes = file.getBytes();
+            return bytes.length >= 4
+                    && bytes[0] == '%'
+                    && bytes[1] == 'P'
+                    && bytes[2] == 'D'
+                    && bytes[3] == 'F';
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private String pdfTimetableText(MultipartFile file) {
+        if (file.getSize() > TimetableImageValidator.MAX_FILE_SIZE_BYTES) {
+            throw new InvalidStudyPlanException("The timetable file is larger than the 10 MB limit");
+        }
+        try {
+            List<SyllabusPageResponse> pages = pdfTextExtractor.extract(file, 20);
+            String text = pages.stream()
+                    .map(SyllabusPageResponse::getText)
+                    .filter(pageText -> pageText != null && !pageText.isBlank())
+                    .reduce((left, right) -> left + "\n" + right)
+                    .orElse("")
+                    .trim();
+            if (text.isBlank()) {
+                throw new UnreadableTimetableImageException("The timetable file could not be read");
+            }
+            return text.length() > 4000 ? text.substring(0, 4000) : text;
+        } catch (SyllabusExtractionException exception) {
+            throw new UnreadableTimetableImageException("The timetable file could not be read");
+        }
     }
 
     public StudyPlanDraftResponse generateDraftFromDetails(StudyPlanDetailsRequest request) {

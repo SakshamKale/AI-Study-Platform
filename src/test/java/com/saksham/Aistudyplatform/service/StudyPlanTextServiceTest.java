@@ -31,6 +31,7 @@ import com.saksham.Aistudyplatform.dto.StudyPlanDraftRequest;
 import com.saksham.Aistudyplatform.dto.StudyPlanDraftResponse;
 import com.saksham.Aistudyplatform.dto.StudyPlanTextRequest;
 import com.saksham.Aistudyplatform.dto.StudyTopicContext;
+import com.saksham.Aistudyplatform.dto.SyllabusPageResponse;
 import com.saksham.Aistudyplatform.exception.InvalidStudyPlanException;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +42,7 @@ class StudyPlanTextServiceTest {
     @Mock private TimetableImageExtractor timetableImageExtractor;
     @Mock private TimetableImageValidator timetableImageValidator;
     @Mock private StudyPlanDraftService studyPlanDraftService;
+    @Mock private PdfTextExtractor pdfTextExtractor;
 
     private StudyPlanTextService service;
     private StudyTopicContext collections;
@@ -52,7 +54,8 @@ class StudyPlanTextServiceTest {
                 plannerInputExtractor,
                 timetableImageExtractor,
                 timetableImageValidator,
-                studyPlanDraftService);
+                studyPlanDraftService,
+                pdfTextExtractor);
         collections = new StudyTopicContext(7L, "Java Programming", "Collections", false);
     }
 
@@ -130,6 +133,24 @@ class StudyPlanTextServiceTest {
 
         assertEquals("Collections", extracted.exams().get(0).getUnits().get(0));
         assertEquals(0, extracted.issues().size());
+        verify(studyPlanDraftService, never()).generateDraft(any(), any());
+    }
+
+    @Test
+    void pdfTimetableExtractsTextWithoutCreatingADraft() {
+        LocalDate examDate = LocalDate.now().plusDays(10);
+        MockMultipartFile pdf = new MockMultipartFile(
+                "file", "timetable.pdf", "application/pdf", "%PDF-1.4 timetable".getBytes());
+        when(studyContextService.loadCurrentUserContext()).thenReturn(context());
+        when(pdfTextExtractor.extract(pdf, 20)).thenReturn(List.of(
+                new SyllabusPageResponse(1, "Java exam Collections")));
+        when(plannerInputExtractor.extract(eq("Monday 5 to 7"), eq("Java exam Collections"), any()))
+                .thenReturn(payload(examDate, "Collections"));
+
+        var extracted = service.extractFromImage("Monday 5 to 7", pdf);
+
+        assertEquals("Collections", extracted.exams().get(0).getUnits().get(0));
+        verify(timetableImageValidator, never()).validate(any());
         verify(studyPlanDraftService, never()).generateDraft(any(), any());
     }
 
