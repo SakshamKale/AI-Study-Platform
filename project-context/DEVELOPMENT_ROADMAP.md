@@ -20,7 +20,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | 6 | Generate quizzes/flashcards and track attempts and scores | Feature slices 1–5 implemented; backend/frontend automated checks pass; manual browser verification and clean commit remain |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | RAG implementation and automated checks complete; live browser/Gemini smoke test and clean commit remain |
 | 8 | Bounded Study Coach agent that drafts study plans | Implemented; automated checks pass; manual browser review and clean commit remain |
-| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Slices 1–8 merged; later Moodle topic changes, the study workspace, and complete unit headings are merged; study chat composer change in progress; live checks remain; eight slices in `phases/PHASE-9.md` |
+| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Slices 1–8 merged; later Moodle topic changes, the study workspace, complete unit headings, and the study chat composer are merged; study-workspace cleanup is in progress; live checks remain; eight slices in `phases/PHASE-9.md` |
 
 ## AI reliability
 

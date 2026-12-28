@@ -11,4 +11,12 @@ public interface NoteGenerator {
     default GeneratedNotePayload generate(String subject, String topic, List<String> syllabusTopics) {
         return generate(subject, topic);
     }
+
+    default GeneratedNotePayload generate(
+            String subject,
+            String topic,
+            List<String> syllabusTopics,
+            String studyContent) {
+        return generate(subject, topic, syllabusTopics);
+    }
 }

@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.saksham.Aistudyplatform.ai.AiProperties;
@@ -13,6 +14,7 @@ import com.saksham.Aistudyplatform.entity.SyllabusChunk;
 import com.saksham.Aistudyplatform.entity.SyllabusDocument;
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
 import com.saksham.Aistudyplatform.exception.SyllabusNotFoundException;
+import com.saksham.Aistudyplatform.moodle.StudyMaterialClassifier;
 import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
 import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
 
@@ -54,8 +56,10 @@ public class SyllabusEmbeddingService {
         return !documents.isEmpty();
     }
 
+    @Transactional
     public boolean prepareMoodleReferenceDocuments(String siteHost, long moodleCourseId, long topicId) {
         String email = authenticatedEmail();
+        ignoreNonStudyMoodleReferences(email, siteHost, moodleCourseId);
         List<SyllabusDocument> documents = syllabusDocumentRepository
                 .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
                         email, "MOODLE", siteHost, moodleCourseId)
@@ -63,11 +67,34 @@ public class SyllabusEmbeddingService {
                 .filter(document -> "REFERENCE".equals(document.getFileRole()))
                 .filter(document -> document.getMoodleTopicId() == null
                         || document.getMoodleTopicId() == topicId)
+                .filter(document -> StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())
+                        || StudyMaterialClassifier.isStudyMaterial(document.getFileName(), documentText(document)))
                 .toList();
         for (SyllabusDocument document : documents) {
             embedMissingChunks(document, email);
         }
         return !documents.isEmpty();
+    }
+
+    @Transactional
+    public void ignoreNonStudyMoodleReferences(String siteHost, long moodleCourseId) {
+        ignoreNonStudyMoodleReferences(authenticatedEmail(), siteHost, moodleCourseId);
+    }
+
+    private void ignoreNonStudyMoodleReferences(String email, String siteHost, long moodleCourseId) {
+        List<SyllabusDocument> documents = syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        email, "MOODLE", siteHost, moodleCourseId);
+        for (SyllabusDocument document : documents) {
+            if (!"REFERENCE".equals(document.getFileRole())
+                    || StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())) {
+                continue;
+            }
+            if (StudyMaterialClassifier.isNonStudyMaterial(document.getFileName(), documentText(document))) {
+                document.setFileRole("IGNORED");
+                syllabusDocumentRepository.save(document);
+            }
+        }
     }
 
     private void embedMissingChunks(SyllabusDocument document, String email) {
@@ -100,6 +127,22 @@ public class SyllabusEmbeddingService {
     private String documentInput(String title, String text) {
         String safeTitle = StringUtils.hasText(title) ? title : "none";
         return "title: " + safeTitle + " | text: " + text;
+    }
+
+    private String documentText(SyllabusDocument document) {
+        if (document.getPages() == null || document.getPages().isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        document.getPages().forEach(page -> {
+            if (page.getText() != null && !page.getText().isBlank()) {
+                if (!text.isEmpty()) {
+                    text.append('\n');
+                }
+                text.append(page.getText());
+            }
+        });
+        return text.toString();
     }
 
     private String authenticatedEmail() {

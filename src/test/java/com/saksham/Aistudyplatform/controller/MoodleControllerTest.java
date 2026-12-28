@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
@@ -32,8 +33,10 @@ import com.saksham.Aistudyplatform.dto.MoodleUnitWorkspaceResponse;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.entity.NoteSource;
+import com.saksham.Aistudyplatform.exception.MoodleCourseNotFoundException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
+import com.saksham.Aistudyplatform.service.MoodleCourseDeleteService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
 import com.saksham.Aistudyplatform.service.MoodleUnitFileService;
@@ -57,6 +60,9 @@ class MoodleControllerTest {
     @Mock
     private MoodleUnitFileService moodleUnitFileService;
 
+    @Mock
+    private MoodleCourseDeleteService moodleCourseDeleteService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -67,7 +73,8 @@ class MoodleControllerTest {
                         moodleCourseImportService,
                         moodleImportJobService,
                         moodleUnitStudyService,
-                        moodleUnitFileService))
+                        moodleUnitFileService,
+                        moodleCourseDeleteService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -201,6 +208,21 @@ class MoodleControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.fileName").value("week1.pdf"))
                 .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void deleteCourseReturnsNoContent() throws Exception {
+        mockMvc.perform(delete("/api/moodle/courses/4"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void missingCourseDeleteReturnsNotFound() throws Exception {
+        org.mockito.Mockito.doThrow(new MoodleCourseNotFoundException(99L))
+                .when(moodleCourseDeleteService).deleteOwnedCourse(99L);
+
+        mockMvc.perform(delete("/api/moodle/courses/99"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

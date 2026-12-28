@@ -8,6 +8,7 @@ import { FlashcardPanel } from "@/components/FlashcardPanel";
 import { QuizPanel } from "@/components/QuizPanel";
 import {
   chatWithMoodleUnit,
+  deleteMoodleCourse,
   getMoodleCourses,
   getMoodleUnitWorkspace,
   MoodleCourse,
@@ -39,6 +40,7 @@ export function StudyWorkspaceClient() {
   const [asking, setAsking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [deletingCourseId, setDeletingCourseId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
 
@@ -167,6 +169,50 @@ export function StudyWorkspaceClient() {
     }
   }
 
+  function deleteChat() {
+    if (!window.confirm("Delete this chat? This cannot be undone.")) return;
+    setMessages([]);
+    setQuestion("");
+    setError("");
+  }
+
+  async function deleteSubject(course: MoodleCourse) {
+    const token = getToken();
+    if (!token) return;
+    if (!window.confirm(`Delete “${course.subjectName}”? This also deletes its units, notes, quizzes, flashcards, and imported files.`)) {
+      return;
+    }
+    setDeletingCourseId(course.id);
+    setError("");
+    try {
+      await deleteMoodleCourse(token, course.id);
+      const loaded = await getMoodleCourses(token);
+      setCourses(loaded);
+      const remainingSelected = loaded.some((item) =>
+        (item.unitTopics ?? []).some((unit) => unit.topicId === selectedUnit?.topicId),
+      );
+      if (!remainingSelected) {
+        const firstCourse = loaded.find((item) => (item.unitTopics ?? []).length > 0) ?? loaded[0] ?? null;
+        setOpenCourseId(firstCourse?.id ?? null);
+        setSelectedUnit(firstCourse?.unitTopics?.[0] ?? null);
+        setWorkspace(null);
+        setMessages([]);
+        setQuestion("");
+        setOverlay(null);
+      }
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to delete this subject.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setDeletingCourseId(null);
+    }
+  }
+
   return (
     <div className="app-shell study-workspace-shell">
       <DashboardHeader />
@@ -193,6 +239,18 @@ export function StudyWorkspaceClient() {
               }}
             >
               <summary>{course.subjectName}</summary>
+              <button
+                className="course-delete"
+                type="button"
+                disabled={deletingCourseId === course.id}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void deleteSubject(course);
+                }}
+              >
+                {deletingCourseId === course.id ? "Deleting…" : "Delete subject"}
+              </button>
               <ul>
                 {(course.unitTopics ?? []).map((unit) => (
                   <li key={unit.topicId}>
@@ -215,9 +273,14 @@ export function StudyWorkspaceClient() {
           {selectedUnit ? (
             <>
               <div className="study-center-heading">
-                <p className="eyebrow">{selectedCourse?.subjectName ?? workspace?.subject}</p>
-                <h2>{selectedUnit.name}</h2>
-                <p>Ask about this unit or the imported course files.</p>
+                <div>
+                  <p className="eyebrow">{selectedCourse?.subjectName ?? workspace?.subject}</p>
+                  <h2>{selectedUnit.name}</h2>
+                  <p>Ask about this unit from the syllabus and study notes.</p>
+                </div>
+                <button className="button button-secondary button-small" type="button" onClick={deleteChat}>
+                  Delete chat
+                </button>
               </div>
               <div className="pdf-chat-messages" ref={messagesRef}>
                 {messages.length === 0 ? (
