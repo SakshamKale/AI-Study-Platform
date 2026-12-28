@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
-import { checkMoodleConnection, getMoodleCourses, importMoodleCourses, MoodleConnectionCheck, MoodleCourse } from "@/lib/api";
+import { checkMoodleConnection, getMoodleCourses, getMoodleImportJob, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, startMoodleImport } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
 function isUnauthorized(message: string): boolean {
@@ -22,6 +22,7 @@ export default function MoodleConnectionPage() {
   const [courses, setCourses] = useState<MoodleCourse[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
+  const [job, setJob] = useState<MoodleImportJob | null>(null);
 
   useEffect(() => {
     const token = getToken();
@@ -71,10 +72,21 @@ export default function MoodleConnectionPage() {
     setError("");
     setSkipped([]);
     try {
-      const response = await importMoodleCourses(token, siteUrl.trim(), moodleToken.trim());
-      setCourses(response.courses);
-      setSkipped(response.skipped);
+      const started = await startMoodleImport(token, siteUrl.trim(), moodleToken.trim());
       setMoodleToken("");
+      setJob(started);
+      let current = started;
+      while (current.status === "QUEUED" || current.status === "RUNNING") {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        current = await getMoodleImportJob(token, started.id);
+        setJob(current);
+      }
+      setSkipped(current.skipped);
+      if (current.status === "COMPLETED") {
+        setCourses(await getMoodleCourses(token));
+      } else {
+        setError(current.errorMessage || "Moodle import did not finish.");
+      }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Unable to import Moodle courses.";
       if (isUnauthorized(message)) {
@@ -146,6 +158,12 @@ export default function MoodleConnectionPage() {
           </div>
         </form>
 
+        {job && (
+          <div className="alert" role="status">
+            <p>{job.currentStep}</p>
+            <p>{job.progressPercent}% · {job.completedCourses} of {job.totalCourses} courses</p>
+          </div>
+        )}
         {skipped.length > 0 && (
           <div className="alert" role="status">
             {skipped.map((item) => <p key={item}>{item}</p>)}

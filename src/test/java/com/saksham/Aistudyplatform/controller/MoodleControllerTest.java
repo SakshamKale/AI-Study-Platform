@@ -20,8 +20,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
+import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
+import com.saksham.Aistudyplatform.service.MoodleImportJobService;
 
 @ExtendWith(MockitoExtension.class)
 class MoodleControllerTest {
@@ -32,12 +34,16 @@ class MoodleControllerTest {
     @Mock
     private MoodleCourseImportService moodleCourseImportService;
 
+    @Mock
+    private MoodleImportJobService moodleImportJobService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new MoodleController(moodleConnectionService, moodleCourseImportService))
+                .standaloneSetup(new MoodleController(
+                        moodleConnectionService, moodleCourseImportService, moodleImportJobService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -74,6 +80,22 @@ class MoodleControllerTest {
                                 {"siteUrl":"http://moodle.example.edu","token":"secret-token"}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void startImportReturnsJobWithoutTheToken() throws Exception {
+        when(moodleImportJobService.start(any())).thenReturn(new MoodleImportJobResponse(
+                4L, "QUEUED", 0, 0, 0, "Waiting to start", 0, List.of(), null));
+
+        mockMvc.perform(post("/api/moodle/imports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteUrl":"https://moodle.example.edu","token":"secret-token"}
+                                """))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").value(4))
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andExpect(jsonPath("$.token").doesNotExist());
     }
 
     @Test

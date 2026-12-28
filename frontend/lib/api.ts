@@ -153,6 +153,17 @@ export type MoodleCourse = {
   files: { fileName: string; role: string; pageCount: number; characterCount: number }[];
 };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
+export type MoodleImportJob = {
+  id: number;
+  status: string;
+  progressPercent: number;
+  completedCourses: number;
+  totalCourses: number;
+  currentStep: string;
+  importedCount: number;
+  skipped: string[];
+  errorMessage: string | null;
+};
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -226,6 +237,14 @@ export const importMoodleCourses = (token: string, siteUrl: string, moodleToken:
     headers: authHeaders(token),
     body: JSON.stringify({ siteUrl, token: moodleToken }),
   });
+export const startMoodleImport = (token: string, siteUrl: string, moodleToken: string) =>
+  request<MoodleImportJob>("/moodle/imports", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ siteUrl, token: moodleToken }),
+  });
+export const getMoodleImportJob = (token: string, jobId: number) =>
+  request<MoodleImportJob>(`/moodle/imports/${jobId}`, { headers: authHeaders(token) });
 export const getMoodleCourses = (token: string) =>
   request<MoodleCourse[]>("/moodle/courses", { headers: authHeaders(token) });
 export const checkMoodleConnection = (token: string, siteUrl: string, moodleToken: string) =>
