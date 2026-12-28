@@ -18,7 +18,7 @@ Spring Boot API
 PostgreSQL
 ```
 
-The frontend and backend are separate local applications. `frontend/next.config.ts` forwards `/backend-api/*` to `http://localhost:8080/api/*`. This avoids a local browser CORS issue. There is no explicit Spring CORS configuration for separately deployed frontend and backend origins.
+The frontend and backend are separate applications. `frontend/next.config.ts` forwards `/backend-api/*` to `${BACKEND_API_ORIGIN}/api/*`. `BACKEND_API_ORIGIN` defaults to `http://localhost:8080`, which keeps the local browser same-origin and avoids a CORS policy. The same rewrite can point at a public backend HTTPS origin. There is still no explicit Spring CORS configuration.
 
 ## Backend architecture
 
@@ -389,7 +389,7 @@ The current code has no `Subject` entity/table. Subject is stored as text on a t
 
 ## Data configuration
 
-`application.properties` configures PostgreSQL at `jdbc:postgresql://localhost:5432/ai_study_platform`. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` environment variables. JWT expiration is 86,400,000 milliseconds (24 hours).
+`application.properties` reads the database URL from `DB_URL`, then `DATABASE_URL`, and otherwise uses `jdbc:postgresql://localhost:5432/ai_study_platform`. `DatabaseUrlEnvironmentPostProcessor` converts a Render-style `postgresql://` or `postgres://` URL into a JDBC URL and adds `sslmode=require` for non-local hosts. The database username, password, and JWT signing secret are read from `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET`. The HTTP port is `PORT`, defaulting to `8080`. `GET /api/health` is public for host health checks. On startup the backend runs `CREATE EXTENSION IF NOT EXISTS vector`. JWT expiration is 86,400,000 milliseconds (24 hours).
 
 It also configures `ai.gemini.*` (`gemini-3.5-flash-lite`, embedding model `gemini-embedding-2`, 768 embedding dimensions, batch size 32, `https://generativelanguage.googleapis.com`, `5000ms` connect timeout, `30000ms` read timeout, `1` max retry, `500ms` retry delay, `2048` base max output tokens with `4096` minimum for OCR/topic extraction, `thinkingLevel=minimal`) and reads the API key from `GEMINI_API_KEY` (defaulting to empty so non-AI startup/tests work without a key). Model names remain configuration-driven so they can be changed without code changes when provider availability changes.
 
@@ -436,7 +436,7 @@ There are no frontend automated tests in the repository.
 
 ## Not implemented architecture modules
 
-Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 slices 1 through 8 are merged. Later Moodle changes let the learner choose courses, create syllabus topics without teacher notes, and generate automatic unit notes only when teacher notes were imported; live Moodle and browser verification remain. Observability, CI, caching, scaling, and deployment remain future work. Permanent syllabus-to-subject association is not implemented. Phase 10 has not started.
+Phase 4 AI note generation is complete, including testing (owner-confirmed). Phase 5 implements PDF validation, page-aware extraction/OCR, persistence, suggestions, review, and retry. Phase 6 implements quiz/flashcard APIs, generation, scoring/review histories, and topic UI. Phase 7 RAG code is implemented and automated checks pass; live browser verification and a clean commit remain. Phase 8 study planning is implemented and automated checks pass; manual browser verification and a clean commit remain. Phase 9 slices 1 through 8 are merged. Later Moodle changes let the learner choose courses, create syllabus topics without teacher notes, and generate automatic unit notes only when teacher notes were imported; live Moodle and browser verification remain. The repository now contains Render free-deploy prep files (`Dockerfile`, `render.yaml`, `DEPLOY.md`, and `.env.example`). Those files do not deploy the app. Observability, CI, caching, scaling, and a live production deployment remain future work. Permanent syllabus-to-subject association is not implemented. Phase 10 has not started.
 
 ## Phase 8 study planner
 

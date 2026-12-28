@@ -20,7 +20,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | 6 | Generate quizzes/flashcards and track attempts and scores | Feature slices 1–5 implemented; backend/frontend automated checks pass; manual browser verification and clean commit remain |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | RAG implementation and automated checks complete; live browser/Gemini smoke test and clean commit remain |
 | 8 | Bounded Study Coach agent that drafts study plans | Implemented; automated checks pass; manual browser review and clean commit remain |
-| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Slices 1–8 merged; later Moodle topic changes, the study workspace, complete unit headings, and the study chat composer are merged; study-workspace cleanup is in progress; live checks remain; eight slices in `phases/PHASE-9.md` |
+| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Slices 1–8 merged; later Moodle topic changes, the study workspace, complete unit headings, the study chat composer, and study-workspace cleanup are merged; live checks remain; eight slices in `phases/PHASE-9.md` |
 
 ## AI reliability
 
@@ -35,12 +35,12 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | Phase | Planned outcome | Status |
 |---|---|---|
 | 13 | Observability: metrics, structured logs, traces, latency/error dashboard | Planned |
-| 14 | Docker Compose and CI | Planned |
+| 14 | Docker Compose and CI | Planned. A backend Dockerfile exists for Render; Compose and CI are still absent. |
 | 15 | Measured database performance and migrations | Planned |
 | 16 | Redis caching, rate limits, and token budgets | Planned |
 | 17 | Background AI jobs, retries, idempotency, and dead-letter handling | Planned |
 | 18 | Multiple API instances, failure testing, and load testing | Planned |
-| 19 | HTTPS deployment, backups, monitoring, alerts, and rollback practices | Planned |
+| 19 | HTTPS deployment, backups, monitoring, alerts, and rollback practices | Planned. Render free-deploy files are prepared; no live deploy, backups, or monitoring exist. |
 
 ## Parallel AI foundations track
 
