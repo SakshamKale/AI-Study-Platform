@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Git status was clean before this Phase 9 documentation update. Phase 8's manual browser verification and commit status remains as recorded below.
+- Phase 9 slices 1 through 8 are merged on `main`. This working tree is the post-Phase-9 Moodle course-choice change. Phase 8's manual browser verification and commit status remains as recorded below.
 
 ## What works now
 
@@ -34,7 +34,7 @@
 - Phase 9 slice 7 adds `POST /api/study-plans/from-text`. It accepts typed free-time text and typed exam-timetable text, asks Gemini to extract exams, dates, units, and weekly windows, then validates future exam dates and matches each unit to one owned topic before calling the existing unsaved draft planner. The response is the existing `{ examDate, sessions }` draft. The plan is not saved until the existing Save action.
 - Phase 9 slice 8 adds `POST /api/study-plans/extract-text`, `POST /api/study-plans/extract-image`, and `POST /api/study-plans/from-details`. Extraction returns exams, weekly windows, and validation issues so the learner can correct missing or incorrect details. One JPEG or PNG timetable image is accepted, checked for type, a 10 MB size limit, and a 12,000,000-pixel bound, and is not stored. Unreadable images return `422`. Corrected details are revalidated and then continue through the Slice 7 unsaved draft planner.
 - Phase 8 persistence: `study_plans` belongs to an `app_users` row; `study_plan_sessions` belongs to one plan. Saving the parent and its sessions is transactional, and deleting a plan removes its sessions through JPA cascade/orphan removal. The AI draft is never persisted automatically.
-- Phase 9 Moodle endpoints: `POST /api/moodle/connection-check`, `POST /api/moodle/imports`, `GET /api/moodle/imports/{id}`, `POST /api/moodle/courses/import`, `GET /api/moodle/courses`, `POST /api/moodle/units/{topicId}/notes`, and `POST /api/moodle/units/{topicId}/chat`. The job endpoints start an owner-scoped background import and return progress plus the imported/skipped report. The token is held in memory only for the running job. A unit note is generated from the unit name and syllabus-listed topic names. Unit chat retrieves reference chunks from that Moodle course only.
+- Phase 9 Moodle endpoints: `POST /api/moodle/connection-check`, `POST /api/moodle/courses/available`, `POST /api/moodle/imports`, `GET /api/moodle/imports/{id}`, `POST /api/moodle/courses/import`, `GET /api/moodle/courses`, `POST /api/moodle/units/{topicId}/notes`, and `POST /api/moodle/units/{topicId}/chat`. Course listing returns the token-visible courses without importing them. Import start requires at least one chosen `courseIds` value and imports only those courses. After a successful import, missing unit notes are generated automatically. On-demand note generation remains available. The token is held in memory only for the running job and is not saved or logged. Moodle file download URLs keep encoded filename characters such as `%20`. Repeated Moodle file listings are stored and shown once per filename in a course. PNG and `.ppt` files stay skipped. A unit note is generated from the unit name and syllabus-listed topic names. Unit chat retrieves reference chunks from that Moodle course only.
 
 ### Frontend
 
@@ -46,7 +46,7 @@
 - Local Next.js rewrite proxy to Spring Boot.
 - `/chat` offers temporary chat across all saved user PDFs. Responses show cited filenames and pages; leaving or refreshing clears the conversation.
 - `/study-plan` collects the exam date and weekly study windows, or typed free-time plus a typed exam timetable or one JPEG/PNG timetable image. Extracted exams and study windows are shown for correction before the backend creates an unsaved draft. The user can edit session dates, times, topic names, and goals or remove sessions, and saves only after the explicit “Save reviewed plan” action. It lists saved plans and supports deleting them. This page does not connect to a calendar.
-- `/moodle` checks a public HTTPS Moodle site, starts a background import, polls progress, and shows the imported/skipped report, unit topics, and extracted files. Each unit can generate a note and ask a course-scoped question. The token field is cleared when the job starts and is not stored.
+- `/moodle` checks a public HTTPS Moodle site, lists the available courses, and lets the learner choose which courses to import. There is no separate file picker. After the chosen courses import, the page reloads imported courses and any automatically generated unit notes. Each unit can still generate a note on demand and ask a course-scoped question. The token field is cleared when the job starts and is not stored.
 - Topic detail displays saved notes, generates AI notes, shows structured note fields and raw Mermaid text, toggles `important`, links back to its subject page, and supports editing/deleting manual or AI notes.
 - The topic detail page now has Notes, Quizzes, and Flashcards tabs. The Quiz tab supports manual/AI creation, taking, backend-scored results, attempt history, edit before first attempt, and deletion. The Flashcards tab supports manual/AI creation, answer reveal, review ratings, edit/delete, and review history. Quiz edits require selecting correct answers again because take responses intentionally omit the answer key.
 - Frontend API calls use the existing Next.js `/backend-api` rewrite and session-storage JWT.
@@ -76,6 +76,8 @@ On 2026-12-28, the Phase 9 slice 7 backend suite passed **258 tests**, 0 failure
 
 On 2026-12-28, the Phase 9 slice 8 backend suite passed **271 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Gemini is mocked. Frontend `npm run lint` and `npm run build` passed. A live Gemini image or typed-planner check, a browser check of extracted-detail correction, and a PostgreSQL two-user isolation check for planner extraction remain unrecorded.
 
+On 2026-12-28, the post-Phase-9 Moodle course-choice change passed **281 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Gemini and Moodle are mocked. Frontend `npm run lint` and `npm run build` passed. A live Moodle import of chosen courses, a live import of a PDF whose name contains spaces, a browser check of course choice and automatic unit notes, and a live Gemini unit-note check remain unrecorded.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
@@ -89,10 +91,12 @@ On 2026-12-28, the Phase 9 slice 8 backend suite passed **271 tests**, 0 failure
 - No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
 - Calendar event creation, progress dashboard, caching, queue, and scaling features are not implemented.
 
-## Phase 9 plan (not implemented)
+## Phase 9 plan
 
-Phase 9 slices 1 through 7 are merged. Slice 8 extracts typed or image timetable details, lets the learner correct them, and continues through the existing unsaved planner draft. Backend validation remains authoritative for exam dates and owned unit matches. The draft is not saved until the existing Save action. Voice input remains deferred. The Moodle token is not saved or logged.
+Phase 9 slices 1 through 8 are merged. Slice 8 extracts typed or image timetable details, lets the learner correct them, and continues through the existing unsaved planner draft. Backend validation remains authoritative for exam dates and owned unit matches. The draft is not saved until the existing Save action. Voice input remains deferred. The Moodle token is not saved or logged.
+
+After Phase 9, the learner chooses which Moodle courses to import. Chosen courses import their supported files, then missing unit notes are generated automatically. This change is implemented and awaiting review. Phase 10 has not started.
 
 ## Next development task
 
-Next, manually verify `/study-plan` in a browser: generate a draft with a live Gemini key, edit a session, explicitly save it, refresh and confirm it remains listed, then verify delete. Then review and commit Phase 8. Separate earlier review/commit work remains for Phase 5, Phase 6, and Phase 7; preserve all existing working-tree changes when preparing commits.
+Next, review the Moodle course-choice change: check a live Moodle site, choose courses, confirm supported PDFs with spaces in the name import, and confirm unit notes appear after import. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10 until this change is reviewed.

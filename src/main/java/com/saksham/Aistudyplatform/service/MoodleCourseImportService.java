@@ -5,9 +5,11 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.saksham.Aistudyplatform.dto.MoodleAvailableCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
 import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
 import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
@@ -47,15 +49,49 @@ public class MoodleCourseImportService {
         return importCourses(request, null);
     }
 
-    public MoodleCourseImportResponse importCourses(
-            MoodleConnectionCheckRequest request,
-            MoodleImportProgress progress) {
+    public List<MoodleAvailableCourseResponse> listAvailableCourses(MoodleConnectionCheckRequest request) {
         String siteUrl = moodleUrlValidator.validateAndNormalize(request.getSiteUrl());
         MoodleSiteInfo siteInfo = moodleClient.getSiteInfo(siteUrl, request.getToken());
         requireReadAccess(siteInfo);
+        return moodleClient.getUserCourses(siteUrl, request.getToken(), siteInfo.userId()).stream()
+                .map(course -> new MoodleAvailableCourseResponse(
+                        course.id(),
+                        course.fullName(),
+                        course.shortName()))
+                .toList();
+    }
+
+    public MoodleCourseImportResponse importCourses(
+            MoodleConnectionCheckRequest request,
+            MoodleImportProgress progress) {
+        return importSelectedCourses(request.getSiteUrl(), request.getToken(), null, progress);
+    }
+
+    public MoodleCourseImportResponse importSelectedCourses(
+            MoodleImportStartRequest request,
+            MoodleImportProgress progress) {
+        return importSelectedCourses(request.getSiteUrl(), request.getToken(), request.getCourseIds(), progress);
+    }
+
+    private MoodleCourseImportResponse importSelectedCourses(
+            String requestedSiteUrl,
+            String token,
+            List<Long> selectedCourseIds,
+            MoodleImportProgress progress) {
+        String siteUrl = moodleUrlValidator.validateAndNormalize(requestedSiteUrl);
+        MoodleSiteInfo siteInfo = moodleClient.getSiteInfo(siteUrl, token);
+        requireReadAccess(siteInfo);
 
         List<MoodleCourseSummary> courses = moodleClient.getUserCourses(
-                siteUrl, request.getToken(), siteInfo.userId());
+                siteUrl, token, siteInfo.userId());
+        if (selectedCourseIds != null) {
+            courses = courses.stream()
+                    .filter(course -> selectedCourseIds.contains(course.id()))
+                    .toList();
+            if (courses.isEmpty()) {
+                throw new InvalidMoodleConnectionException("None of the chosen Moodle courses are available to this token");
+            }
+        }
         List<MoodleCourseResponse> imported = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         int totalCourses = Math.min(courses.size(), MAX_COURSES);
@@ -73,7 +109,7 @@ public class MoodleCourseImportService {
             boolean contentsRead = true;
             List<MoodleSectionSummary> sections;
             try {
-                sections = moodleClient.getCourseContents(siteUrl, request.getToken(), course.id());
+                sections = moodleClient.getCourseContents(siteUrl, token, course.id());
             } catch (RuntimeException exception) {
                 skipped.add(courseLabel(course) + ": course contents could not be read.");
                 sections = List.of();
@@ -83,7 +119,7 @@ public class MoodleCourseImportService {
             MoodleFileImportService.MoodleFileImportResult files = contentsRead
                     ? moodleFileImportService.importFiles(
                             siteUrl,
-                            request.getToken(),
+                            token,
                             saved.siteHost(),
                             saved.moodleCourseId(),
                             courseLabel(course),

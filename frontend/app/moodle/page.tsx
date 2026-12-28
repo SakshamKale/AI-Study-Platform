@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
-import { chatWithMoodleUnit, checkMoodleConnection, generateMoodleUnitNote, getMoodleCourses, getMoodleImportJob, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, Note, startMoodleImport, SyllabusChatResponse } from "@/lib/api";
+import { chatWithMoodleUnit, checkMoodleConnection, generateMoodleUnitNote, getMoodleCourses, getMoodleImportJob, getNotes, listAvailableMoodleCourses, MoodleAvailableCourse, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, Note, startMoodleImport, SyllabusChatResponse } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
 function isUnauthorized(message: string): boolean {
@@ -20,6 +20,8 @@ export default function MoodleConnectionPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<MoodleConnectionCheck | null>(null);
   const [courses, setCourses] = useState<MoodleCourse[]>([]);
+  const [availableCourses, setAvailableCourses] = useState<MoodleAvailableCourse[]>([]);
+  const [selectedCourseIds, setSelectedCourseIds] = useState<number[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [job, setJob] = useState<MoodleImportJob | null>(null);
@@ -35,9 +37,33 @@ export default function MoodleConnectionPage() {
       return;
     }
     getMoodleCourses(token)
-      .then(setCourses)
+      .then((loaded) => {
+        setCourses(loaded);
+        void loadUnitNotes(token, loaded);
+      })
       .catch(() => setCourses([]));
   }, [router]);
+
+  async function loadUnitNotes(token: string, loaded: MoodleCourse[]) {
+    const notes: Record<number, Note> = {};
+    for (const course of loaded) {
+      for (const topic of course.unitTopics ?? []) {
+        try {
+          const topicNotes = await getNotes(token, String(topic.topicId));
+          if (topicNotes[0]) notes[topic.topicId] = topicNotes[0];
+        } catch {
+          // Keep the imported course visible even if one unit note cannot be loaded.
+        }
+      }
+    }
+    setUnitNotes(notes);
+  }
+
+  function toggleCourse(courseId: number) {
+    setSelectedCourseIds((current) => current.includes(courseId)
+      ? current.filter((id) => id !== courseId)
+      : [...current, courseId]);
+  }
 
   async function checkConnection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,6 +79,14 @@ export default function MoodleConnectionPage() {
     try {
       const response = await checkMoodleConnection(token, siteUrl.trim(), moodleToken.trim());
       setResult(response);
+      if (response.ready) {
+        const listed = await listAvailableMoodleCourses(token, siteUrl.trim(), moodleToken.trim());
+        setAvailableCourses(listed);
+        setSelectedCourseIds([]);
+      } else {
+        setAvailableCourses([]);
+        setSelectedCourseIds([]);
+      }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Unable to check this Moodle site.";
       if (isUnauthorized(message)) {
@@ -72,11 +106,15 @@ export default function MoodleConnectionPage() {
       router.replace("/login");
       return;
     }
+    if (selectedCourseIds.length === 0) {
+      setError("Choose at least one Moodle course to import.");
+      return;
+    }
     setImporting(true);
     setError("");
     setSkipped([]);
     try {
-      const started = await startMoodleImport(token, siteUrl.trim(), moodleToken.trim());
+      const started = await startMoodleImport(token, siteUrl.trim(), moodleToken.trim(), selectedCourseIds);
       setMoodleToken("");
       setJob(started);
       let current = started;
@@ -87,7 +125,9 @@ export default function MoodleConnectionPage() {
       }
       setSkipped(current.skipped);
       if (current.status === "COMPLETED") {
-        setCourses(await getMoodleCourses(token));
+        const loaded = await getMoodleCourses(token);
+        setCourses(loaded);
+        await loadUnitNotes(token, loaded);
       } else {
         setError(current.errorMessage || "Moodle import did not finish.");
       }
@@ -209,11 +249,31 @@ export default function MoodleConnectionPage() {
             <button className="button button-primary" type="submit" disabled={checking || importing}>
               {checking ? "Checking…" : "Check connection"}
             </button>
-            <button className="button button-secondary" type="button" disabled={checking || importing} onClick={() => void importCourses()}>
-              {importing ? "Importing…" : "Import courses"}
+            <button className="button button-secondary" type="button" disabled={checking || importing || selectedCourseIds.length === 0} onClick={() => void importCourses()}>
+              {importing ? "Importing…" : "Import selected courses"}
             </button>
           </div>
         </form>
+        {availableCourses.length > 0 && (
+          <section aria-label="Choose Moodle courses">
+            <h2>Choose courses to import</h2>
+            <p>Only the selected courses are imported. After import, unit notes are generated automatically.</p>
+            <ul>
+              {availableCourses.map((course) => (
+                <li key={course.moodleCourseId}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={selectedCourseIds.includes(course.moodleCourseId)}
+                      onChange={() => toggleCourse(course.moodleCourseId)}
+                    />
+                    {" "}{course.fullName || course.shortName || `Moodle course ${course.moodleCourseId}`}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {job && (
           <div className="alert" role="status">
@@ -229,7 +289,7 @@ export default function MoodleConnectionPage() {
         {courses.length > 0 && (
           <section aria-label="Imported Moodle courses">
             <h2>Imported courses</h2>
-            <p>Each course is stored as a subject. Syllabus units become topics. Sections organize the course resources. Supported PDF and Office files are extracted.</p>
+            <p>Each course is stored as a subject. Syllabus units become topics. Sections organize the course resources. Supported PDF and Office files are extracted. Unit notes are generated after import.</p>
             {courses.map((course) => (
               <article key={course.id}>
                 <h3>{course.subjectName}</h3>
@@ -237,8 +297,8 @@ export default function MoodleConnectionPage() {
                   <div>
                     <p>Imported files</p>
                     <ul>
-                      {course.files.map((file) => (
-                        <li key={`${course.id}-${file.fileName}`}>{file.fileName} ({file.role.toLowerCase()})</li>
+                      {course.files.map((file, index) => (
+                        <li key={file.id ?? `${course.id}-${file.fileName}-${index}`}>{file.fileName} ({file.role.toLowerCase()})</li>
                       ))}
                     </ul>
                   </div>

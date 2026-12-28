@@ -154,8 +154,9 @@ export type MoodleCourse = {
   summary: string;
   sections: MoodleSection[];
   unitTopics: MoodleUnitTopic[];
-  files: { fileName: string; role: string; pageCount: number; characterCount: number }[];
+  files: { id: number | null; fileName: string; role: string; pageCount: number; characterCount: number }[];
 };
+export type MoodleAvailableCourse = { moodleCourseId: number; fullName: string; shortName: string };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
 export type MoodleImportJob = {
   id: number;
@@ -263,17 +264,23 @@ export const suggestSyllabusTopics = (token: string, documentId: number, subject
     headers: authHeaders(token),
     body: JSON.stringify({ subject }),
   });
-export const importMoodleCourses = (token: string, siteUrl: string, moodleToken: string) =>
+export const importMoodleCourses = (token: string, siteUrl: string, moodleToken: string, courseIds: number[]) =>
   request<MoodleCourseImport>("/moodle/courses/import", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ siteUrl, token: moodleToken, courseIds }),
+  });
+export const listAvailableMoodleCourses = (token: string, siteUrl: string, moodleToken: string) =>
+  request<MoodleAvailableCourse[]>("/moodle/courses/available", {
     method: "POST",
     headers: authHeaders(token),
     body: JSON.stringify({ siteUrl, token: moodleToken }),
   });
-export const startMoodleImport = (token: string, siteUrl: string, moodleToken: string) =>
+export const startMoodleImport = (token: string, siteUrl: string, moodleToken: string, courseIds: number[]) =>
   request<MoodleImportJob>("/moodle/imports", {
     method: "POST",
     headers: authHeaders(token),
-    body: JSON.stringify({ siteUrl, token: moodleToken }),
+    body: JSON.stringify({ siteUrl, token: moodleToken, courseIds }),
   });
 export const getMoodleImportJob = (token: string, jobId: number) =>
   request<MoodleImportJob>(`/moodle/imports/${jobId}`, { headers: authHeaders(token) });

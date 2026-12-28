@@ -1,6 +1,7 @@
 package com.saksham.Aistudyplatform.service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -81,6 +82,7 @@ public class MoodleFileStore {
         }
         SyllabusDocument saved = syllabusDocumentRepository.save(document);
         return new MoodleImportedFileResponse(
+                saved.getId(),
                 saved.getFileName(),
                 saved.getFileRole(),
                 saved.getPageCount(),
@@ -89,16 +91,18 @@ public class MoodleFileStore {
 
     @Transactional(readOnly = true)
     public List<MoodleImportedFileResponse> listFiles(String siteHost, long moodleCourseId) {
-        return syllabusDocumentRepository
+        LinkedHashMap<String, MoodleImportedFileResponse> unique = new LinkedHashMap<>();
+        for (SyllabusDocument document : syllabusDocumentRepository
                 .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
-                        currentEmail(), "MOODLE", siteHost, moodleCourseId)
-                .stream()
-                .map(document -> new MoodleImportedFileResponse(
-                        document.getFileName(),
-                        document.getFileRole(),
-                        document.getPageCount(),
-                        document.getCharacterCount()))
-                .toList();
+                        currentEmail(), "MOODLE", siteHost, moodleCourseId)) {
+            unique.putIfAbsent(document.getFileName(), new MoodleImportedFileResponse(
+                    document.getId(),
+                    document.getFileName(),
+                    document.getFileRole(),
+                    document.getPageCount(),
+                    document.getCharacterCount()));
+        }
+        return List.copyOf(unique.values());
     }
 
     private String currentEmail() {

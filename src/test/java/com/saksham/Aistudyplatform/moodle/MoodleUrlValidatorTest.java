@@ -64,6 +64,24 @@ class MoodleUrlValidatorTest {
     }
 
     @Test
+    void keepsEncodedSpacesInAMoodleFileName() {
+        assertEquals(
+                "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/Java%20Practical%20Notes.pdf",
+                validator.validateDownloadUrl(
+                        "https://moodle.example.edu",
+                        "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/Java%20Practical%20Notes.pdf?token=secret"));
+    }
+
+    @Test
+    void encodesLiteralSpacesInAMoodleFileName() {
+        assertEquals(
+                "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/Java%20Practical%20Notes.pdf",
+                validator.validateDownloadUrl(
+                        "https://moodle.example.edu",
+                        "https://moodle.example.edu/webservice/pluginfile.php/9/mod_resource/content/1/Java Practical Notes.pdf?token=secret"));
+    }
+
+    @Test
     void rejectsAFileUrlOnAnotherHost() {
         assertThrows(InvalidMoodleConnectionException.class, () -> validator.validateDownloadUrl(
                 "https://moodle.example.edu",

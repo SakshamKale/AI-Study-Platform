@@ -25,7 +25,7 @@ public class MoodleUrlValidator {
         }
         URI fileUri;
         try {
-            fileUri = URI.create(fileUrl.trim());
+            fileUri = URI.create(fileUrl.trim().replace(" ", "%20"));
         } catch (IllegalArgumentException exception) {
             throw new InvalidMoodleConnectionException("Moodle file URL is not valid");
         }
@@ -46,7 +46,11 @@ public class MoodleUrlValidator {
         rejectPrivateAddresses(fileUri.getHost().toLowerCase(Locale.ROOT));
         int port = fileUri.getPort();
         String authority = port == -1 ? fileUri.getHost().toLowerCase(Locale.ROOT) : fileUri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
-        return "https://" + authority + path;
+        String rawPath = fileUri.getRawPath();
+        if (rawPath == null || rawPath.isBlank()) {
+            rawPath = path;
+        }
+        return "https://" + authority + rawPath;
     }
 
     public String validateAndNormalize(String siteUrl) {

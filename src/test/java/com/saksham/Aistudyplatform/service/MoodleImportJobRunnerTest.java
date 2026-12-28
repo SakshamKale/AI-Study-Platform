@@ -3,7 +3,9 @@ package com.saksham.Aistudyplatform.service;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
+import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.MoodleUnavailableException;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,6 +28,9 @@ class MoodleImportJobRunnerTest {
 
     @Mock
     private MoodleCourseImportService moodleCourseImportService;
+
+    @Mock
+    private MoodleUnitStudyService moodleUnitStudyService;
 
     @Mock
     private MoodleImportJobStore moodleImportJobStore;
@@ -38,14 +45,19 @@ class MoodleImportJobRunnerTest {
         MoodleImportTokenHolder tokenHolder = new MoodleImportTokenHolder();
         tokenHolder.put(5L, "secret-token");
         MoodleImportJobRunner runner = new MoodleImportJobRunner(
-                moodleCourseImportService, moodleImportJobStore, tokenHolder);
-        when(moodleCourseImportService.importCourses(any(), any()))
-                .thenReturn(new MoodleCourseImportResponse(List.of(), List.of("notes.zip skipped")));
+                moodleCourseImportService, moodleUnitStudyService, moodleImportJobStore, tokenHolder);
+        when(moodleCourseImportService.importSelectedCourses(any(), any()))
+                .thenReturn(new MoodleCourseImportResponse(
+                        List.of(new MoodleCourseResponse(
+                                1L, "moodle.example.edu", 12L, "Java Programming", "JAVA", "",
+                                List.of(), List.of(new MoodleUnitTopicResponse(21L, "Introduction")), List.of())),
+                        List.of("notes.zip skipped")));
 
-        runner.run(5L, "student@example.com", "https://moodle.example.edu");
+        runner.run(5L, "student@example.com", "https://moodle.example.edu", List.of(12L));
 
         verify(moodleImportJobStore).markRunning(5L);
-        verify(moodleImportJobStore).markCompleted(5L, 0, List.of("notes.zip skipped"));
+        verify(moodleUnitStudyService).generateUnitNoteIfMissing(21L);
+        verify(moodleImportJobStore).markCompleted(5L, 1, List.of("notes.zip skipped"));
         assertFalse(tokenHolder.contains(5L));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
@@ -55,13 +67,14 @@ class MoodleImportJobRunnerTest {
         MoodleImportTokenHolder tokenHolder = new MoodleImportTokenHolder();
         tokenHolder.put(5L, "secret-token");
         MoodleImportJobRunner runner = new MoodleImportJobRunner(
-                moodleCourseImportService, moodleImportJobStore, tokenHolder);
-        when(moodleCourseImportService.importCourses(any(), any()))
+                moodleCourseImportService, moodleUnitStudyService, moodleImportJobStore, tokenHolder);
+        when(moodleCourseImportService.importSelectedCourses(any(), any()))
                 .thenThrow(new MoodleUnavailableException("Moodle could not be reached"));
 
-        runner.run(5L, "student@example.com", "https://moodle.example.edu");
+        runner.run(5L, "student@example.com", "https://moodle.example.edu", List.of(12L));
 
         verify(moodleImportJobStore).markFailed(eq(5L), eq("Moodle could not be reached"));
+        verify(moodleUnitStudyService, never()).generateUnitNoteIfMissing(anyLong());
         assertFalse(tokenHolder.contains(5L));
     }
 
@@ -69,9 +82,9 @@ class MoodleImportJobRunnerTest {
     void missingTokenMarksTheJobInterrupted() {
         MoodleImportTokenHolder tokenHolder = new MoodleImportTokenHolder();
         MoodleImportJobRunner runner = new MoodleImportJobRunner(
-                moodleCourseImportService, moodleImportJobStore, tokenHolder);
+                moodleCourseImportService, moodleUnitStudyService, moodleImportJobStore, tokenHolder);
 
-        runner.run(5L, "student@example.com", "https://moodle.example.edu");
+        runner.run(5L, "student@example.com", "https://moodle.example.edu", List.of(12L));
 
         verify(moodleImportJobStore).markInterrupted(5L);
         assertFalse(tokenHolder.contains(5L));

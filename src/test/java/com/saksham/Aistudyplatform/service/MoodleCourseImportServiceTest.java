@@ -182,6 +182,51 @@ class MoodleCourseImportServiceTest {
     }
 
     @Test
+    void listsAvailableCoursesWithoutImportingThem() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(
+                        new MoodleCourseSummary(12, "JAVA", "Java Programming", ""),
+                        new MoodleCourseSummary(13, "DB", "Databases", "")));
+
+        var listed = service.listAvailableCourses(request());
+
+        assertEquals(2, listed.size());
+        assertEquals(12, listed.get(0).moodleCourseId());
+        assertEquals("Java Programming", listed.get(0).fullName());
+        verify(moodleCourseStore, never()).saveCourse(any(), any(), any());
+        verify(moodleClient, never()).getCourseContents(any(), any(), eq(12L));
+    }
+
+    @Test
+    void importsOnlyTheChosenCourses() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(
+                        new MoodleCourseSummary(12, "JAVA", "Java Programming", ""),
+                        new MoodleCourseSummary(13, "DB", "Databases", "")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenReturn(List.of(new MoodleSectionSummary(3, 1, "Week 1", "Intro", List.of())));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
+                .thenReturn(courseResponse());
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of());
+
+        com.saksham.Aistudyplatform.dto.MoodleImportStartRequest request =
+                new com.saksham.Aistudyplatform.dto.MoodleImportStartRequest();
+        request.setSiteUrl("https://moodle.example.edu");
+        request.setToken("token-value");
+        request.setCourseIds(List.of(12L));
+
+        MoodleCourseImportResponse response = service.importSelectedCourses(request, null);
+
+        assertEquals(1, response.courses().size());
+        verify(moodleClient).getCourseContents("https://moodle.example.edu", "token-value", 12);
+        verify(moodleClient, never()).getCourseContents("https://moodle.example.edu", "token-value", 13);
+    }
+
+    @Test
     void rejectsImportWhenCourseReadFunctionsAreMissing() {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
                 .thenReturn(new MoodleSiteInfo("Campus Moodle", 7, true, List.of()));

@@ -1,14 +1,15 @@
 package com.saksham.Aistudyplatform.service;
 
 import java.net.URI;
+import java.util.List;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
 import com.saksham.Aistudyplatform.entity.MoodleImportJob;
 import com.saksham.Aistudyplatform.exception.MoodleImportAlreadyRunningException;
 import com.saksham.Aistudyplatform.moodle.MoodleUrlValidator;
@@ -32,7 +33,7 @@ public class MoodleImportJobService {
         this.moodleImportJobRunner = moodleImportJobRunner;
     }
 
-    public MoodleImportJobResponse start(MoodleConnectionCheckRequest request) {
+    public MoodleImportJobResponse start(MoodleImportStartRequest request) {
         String email = currentEmail();
         String siteUrl = moodleUrlValidator.validateAndNormalize(request.getSiteUrl());
         if (moodleImportJobStore.hasActiveJob(email)) {
@@ -41,7 +42,7 @@ public class MoodleImportJobService {
         MoodleImportJob job = moodleImportJobStore.create(email, URI.create(siteUrl).getHost());
         moodleImportTokenHolder.put(job.getId(), request.getToken());
         request.setToken(null);
-        moodleImportJobRunner.run(job.getId(), email, siteUrl);
+        moodleImportJobRunner.run(job.getId(), email, siteUrl, List.copyOf(request.getCourseIds()));
         return moodleImportJobStore.getOwned(job.getId(), email);
     }
 

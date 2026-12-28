@@ -1,8 +1,10 @@
 package com.saksham.Aistudyplatform.service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -56,6 +58,7 @@ public class MoodleFileImportService {
         }
 
         int seen = 0;
+        Set<String> importedNames = new LinkedHashSet<>();
         for (MoodleSectionSummary section : sections) {
             for (MoodleModuleSummary module : section.modules()) {
                 for (MoodleFileSummary file : module.files()) {
@@ -66,8 +69,17 @@ public class MoodleFileImportService {
                     seen++;
                     String fileName = safeFileName(file.fileName());
                     String extension = extension(fileName);
+                    if (!supported(extension) && isPdfMime(file.mimeType())) {
+                        extension = "pdf";
+                        if (!fileName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                            fileName = fileName + ".pdf";
+                        }
+                    }
                     if (!supported(extension)) {
                         skipped.add(courseLabel + ": " + fileName + " is not a supported PDF or Office file.");
+                        continue;
+                    }
+                    if (importedNames.contains(fileName.toLowerCase(Locale.ROOT))) {
                         continue;
                     }
                     if (file.fileSize() > maxFileSizeBytes) {
@@ -91,6 +103,7 @@ public class MoodleFileImportService {
                                 bytes.length,
                                 role,
                                 pages));
+                        importedNames.add(fileName.toLowerCase(Locale.ROOT));
                         if ("SYLLABUS".equals(role) && syllabusText.isBlank()) {
                             syllabusText = joinPages(pages);
                         }
@@ -122,6 +135,10 @@ public class MoodleFileImportService {
 
     private boolean containsSyllabus(String value) {
         return value != null && value.toLowerCase(Locale.ROOT).contains("syllabus");
+    }
+
+    private boolean isPdfMime(String mimeType) {
+        return mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("pdf");
     }
 
     private boolean supported(String extension) {

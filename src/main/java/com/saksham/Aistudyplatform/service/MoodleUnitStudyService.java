@@ -60,6 +60,13 @@ public class MoodleUnitStudyService {
         return noteService.saveGeneratedNote(topicId, payload);
     }
 
+    public void generateUnitNoteIfMissing(long topicId) {
+        if (!noteService.getNotesByTopic(topicId).isEmpty()) {
+            return;
+        }
+        generateUnitNote(topicId);
+    }
+
     public SyllabusChatResponse askUnitQuestion(long topicId, SyllabusChatRequest request) {
         MoodleUnitStudyContext context = contextStore.loadOwnedUnit(topicId);
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
