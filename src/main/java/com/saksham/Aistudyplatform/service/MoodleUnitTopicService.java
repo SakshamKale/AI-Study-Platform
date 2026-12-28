@@ -7,6 +7,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.MoodleTopicLink;
 import com.saksham.Aistudyplatform.entity.Topic;
@@ -59,12 +60,12 @@ public class MoodleUnitTopicService {
     }
 
     @Transactional(readOnly = true)
-    public List<String> listUnitNames(String siteHost, long moodleCourseId) {
+    public List<MoodleUnitTopicResponse> listUnits(String siteHost, long moodleCourseId) {
         return moodleTopicLinkRepository
                 .findByUserEmailAndSiteHostAndMoodleCourseIdOrderByIdAsc(
                         currentEmail(), siteHost, moodleCourseId)
                 .stream()
-                .map(link -> link.getTopic().getTopic())
+                .map(link -> new MoodleUnitTopicResponse(link.getTopic().getId(), link.getTopic().getTopic()))
                 .toList();
     }
 

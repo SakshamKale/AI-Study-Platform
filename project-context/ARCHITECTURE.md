@@ -173,7 +173,12 @@ in the POST body, not the file URL, and is not saved or logged. Existing chat
 and planner context ignore Moodle files until course-scoped unit chat. Slice 5
 starts an in-process owner-scoped import job, stores progress and the
 imported/skipped report without the token, and discards the in-memory token when
-the job ends. Unit notes and planner input are later slices.
+the job ends. Slice 6 generates a unit note from the owned unit name and
+syllabus-listed topic names parsed from saved syllabus text. It does not send
+full course files to Gemini. Unit chat embeds and retrieves only that course's
+reference chunks, then answers with the existing citation flow. Embeddings are
+not included in the answer prompt. Existing `/chat` and planner context still
+ignore Moodle files. Planner input is a later slice.
 
 The planned import flow validates a public HTTPS Moodle host, verifies a
 web-service token, and later starts an owner-scoped in-process job. The token

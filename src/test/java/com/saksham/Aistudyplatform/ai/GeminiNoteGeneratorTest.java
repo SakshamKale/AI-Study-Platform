@@ -248,6 +248,20 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
+    void unitNotePromptIncludesListedTopicsAndNotAFileBody() throws Exception {
+        TestContext context = testContext(0, API_KEY);
+        context.server.expect(requestTo(GENERATION_URL))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(org.hamcrest.Matchers.containsString("arrays")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(org.hamcrest.Matchers.containsString("<syllabusTopics>")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("FULL SYLLABUS FILE BODY"))))
+                .andRespond(withSuccess(geminiResponse(validPayload(null)), MediaType.APPLICATION_JSON));
+
+        context.generator.generate("Java Programming", "Introduction", List.of("arrays", "loops"));
+        context.server.verify();
+    }
+
+    @Test
     void blankApiKeyFailsBeforeMakingHttpRequest() {
         TestContext context = testContext(2, "  ");
 

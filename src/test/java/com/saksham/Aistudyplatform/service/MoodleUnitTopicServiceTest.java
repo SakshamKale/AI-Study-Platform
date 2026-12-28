@@ -18,7 +18,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.MoodleTopicLink;
 import com.saksham.Aistudyplatform.entity.Topic;
@@ -110,13 +112,15 @@ class MoodleUnitTopicServiceTest {
     @Test
     void listsOnlyTheAuthenticatedUsersUnitTopics() {
         Topic topic = new Topic();
+        ReflectionTestUtils.setField(topic, "id", 21L);
         topic.setTopic("Introduction");
         MoodleTopicLink link = new MoodleTopicLink();
         link.setTopic(topic);
         when(moodleTopicLinkRepository.findByUserEmailAndSiteHostAndMoodleCourseIdOrderByIdAsc(
                 EMAIL, "moodle.example.edu", 12)).thenReturn(List.of(link));
 
-        assertEquals(List.of("Introduction"), service.listUnitNames("moodle.example.edu", 12));
+        assertEquals(List.of(new MoodleUnitTopicResponse(21L, "Introduction")),
+                service.listUnits("moodle.example.edu", 12));
         verify(moodleTopicLinkRepository, never())
                 .findByUserEmailAndSiteHostAndMoodleCourseIdOrderByIdAsc(
                         "other@example.com", "moodle.example.edu", 12);

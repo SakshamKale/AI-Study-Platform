@@ -48,4 +48,23 @@ public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Lo
             @Param("email") String email,
             @Param("queryEmbedding") float[] queryEmbedding,
             Pageable pageable);
+
+    @EntityGraph(attributePaths = "document")
+    @Query("""
+            select chunk
+            from SyllabusChunk chunk
+            where chunk.document.user.email = :email
+              and chunk.document.sourceType = 'MOODLE'
+              and chunk.document.fileRole = 'REFERENCE'
+              and chunk.document.moodleSiteHost = :siteHost
+              and chunk.document.moodleCourseId = :moodleCourseId
+              and chunk.embedding is not null
+            order by cosine_distance(chunk.embedding, :queryEmbedding)
+            """)
+    List<SyllabusChunk> findNearestMoodleReferenceForOwner(
+            @Param("email") String email,
+            @Param("siteHost") String siteHost,
+            @Param("moodleCourseId") Long moodleCourseId,
+            @Param("queryEmbedding") float[] queryEmbedding,
+            Pageable pageable);
 }

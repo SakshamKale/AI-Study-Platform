@@ -9,6 +9,7 @@ import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
 import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
+import com.saksham.Aistudyplatform.dto.MoodleUnitTopicResponse;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.moodle.MoodleClient;
 import com.saksham.Aistudyplatform.moodle.MoodleCourseSummary;
@@ -108,12 +109,12 @@ public class MoodleCourseImportService {
         return moodleCourseStore.listOwnedCourses().stream()
                 .map(course -> withImportDetails(
                         course,
-                        moodleUnitTopicService.listUnitNames(course.siteHost(), course.moodleCourseId()),
+                        moodleUnitTopicService.listUnits(course.siteHost(), course.moodleCourseId()),
                         moodleFileImportService.listFiles(course.siteHost(), course.moodleCourseId())))
                 .toList();
     }
 
-    private List<String> unitTopicsFor(
+    private List<MoodleUnitTopicResponse> unitTopicsFor(
             MoodleCourseResponse saved,
             List<MoodleSectionSummary> sections,
             boolean contentsRead,
@@ -121,7 +122,7 @@ public class MoodleCourseImportService {
             String syllabusFileText,
             List<String> skipped) {
         if (!contentsRead) {
-            return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
+            return moodleUnitTopicService.listUnits(saved.siteHost(), saved.moodleCourseId());
         }
         SyllabusUnitResult extraction = SyllabusUnitExtractor.extract(sections);
         List<com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor.SyllabusUnit> units = extraction.units();
@@ -130,18 +131,19 @@ public class MoodleCourseImportService {
         }
         if (units.isEmpty()) {
             skipped.add(courseLabel(course) + ": " + extraction.notice());
-            return moodleUnitTopicService.listUnitNames(saved.siteHost(), saved.moodleCourseId());
+            return moodleUnitTopicService.listUnits(saved.siteHost(), saved.moodleCourseId());
         }
-        return moodleUnitTopicService.saveUnits(
+        moodleUnitTopicService.saveUnits(
                 saved.siteHost(),
                 saved.moodleCourseId(),
                 saved.subjectName(),
                 units);
+        return moodleUnitTopicService.listUnits(saved.siteHost(), saved.moodleCourseId());
     }
 
     private MoodleCourseResponse withImportDetails(
             MoodleCourseResponse course,
-            List<String> unitTopics,
+            List<MoodleUnitTopicResponse> unitTopics,
             List<MoodleImportedFileResponse> files) {
         return new MoodleCourseResponse(
                 course.id(),
