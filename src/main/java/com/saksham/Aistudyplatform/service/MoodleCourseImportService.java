@@ -162,8 +162,12 @@ public class MoodleCourseImportService {
         }
         SyllabusUnitResult extraction = SyllabusUnitExtractor.extract(sections);
         List<com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor.SyllabusUnit> units = extraction.units();
-        if (units.isEmpty() && syllabusFileText != null && !syllabusFileText.isBlank()) {
-            units = SyllabusUnitExtractor.extractFromText(syllabusFileText);
+        if (syllabusFileText != null && !syllabusFileText.isBlank()) {
+            List<com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor.SyllabusUnit> fileUnits =
+                    SyllabusUnitExtractor.extractFromText(syllabusFileText);
+            if (fileUnits.size() > units.size()) {
+                units = fileUnits;
+            }
         }
         if (units.isEmpty()) {
             skipped.add(courseLabel(course) + ": " + extraction.notice());

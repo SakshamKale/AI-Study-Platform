@@ -148,4 +148,78 @@ class SyllabusUnitExtractorTest {
                 List.of("unit:1", "practical:1"),
                 units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
     }
+
+    @Test
+    void extractsEachPracticalWhenPdfTextKeepsHeadingsOnOneLine() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText(
+                "OBJECT ORIENTED PROGRAMMING USING JAVA: PRACTICAL: All assignments should be performed. "
+                        + "PRACTICAL NO.01 FUNDAMENTALS OF JAVA 4 HOURS a) Write a program based on the basics of Java "
+                        + "PRACTICAL NO.02 STRING, STRING BUFFER, STRING BUILDER 2 HOURS a) Program for implementing string operations "
+                        + "PRACTICAL NO.03 CLASS-OBJECT, METHODS, CONSTRUCTORS AND LAMBDA EXPRESSION 4 HOURS a) Write a program to create Class "
+                        + "PRACTICAL NO.04 JAVA INHERITANCE 2 HOURS a) Program to implement all types of Inheritance "
+                        + "PRACTICAL NO.05 STATIC, FINAL, SUPER AND THIS KEYWORD 2 HOURS a) Program to implement static keywords "
+                        + "PRACTICAL NO.06 POLYMORPHISM 2 HOURS a) Program to implement polymorphism "
+                        + "PRACTICAL NO.07 JAVA ABSTRACT CLASS AND INTERFACES 2 HOURS a) Write a program based on Abstract Class "
+                        + "PRACTICAL NO.08 EXCEPTION HANDLING 2 HOURS a) Implement a program to handle different exceptions "
+                        + "PRACTICAL NO.09 JAVA SWING 4 HOURS a) Write a program for multi threading "
+                        + "PRACTICAL NO.10 PACKAGES AND COLLECTIONS 2 HOURS a) Implement a program to create own package "
+                        + "PRACTICAL NO.11 FILE HANDLING 2 HOURS a) Write a program for file handling operations "
+                        + "PRACTICAL NO.12 JAVA GENERICS 2 HOURS a) Implement various generic functions");
+
+        assertEquals(12, units.size());
+        assertEquals(
+                List.of(
+                        "FUNDAMENTALS OF JAVA",
+                        "STRING, STRING BUFFER, STRING BUILDER",
+                        "CLASS-OBJECT, METHODS, CONSTRUCTORS AND LAMBDA EXPRESSION",
+                        "JAVA INHERITANCE",
+                        "STATIC, FINAL, SUPER AND THIS KEYWORD",
+                        "POLYMORPHISM",
+                        "JAVA ABSTRACT CLASS AND INTERFACES",
+                        "EXCEPTION HANDLING",
+                        "JAVA SWING",
+                        "PACKAGES AND COLLECTIONS",
+                        "FILE HANDLING",
+                        "JAVA GENERICS"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+        assertEquals(
+                List.of(
+                        "practical:01",
+                        "practical:02",
+                        "practical:03",
+                        "practical:04",
+                        "practical:05",
+                        "practical:06",
+                        "practical:07",
+                        "practical:08",
+                        "practical:09",
+                        "practical:10",
+                        "practical:11",
+                        "practical:12"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
+    }
+
+    @Test
+    void keepsPartBAndRepeatedPracticalNumbersAsSeparateTopics() {
+        List<SyllabusUnitExtractor.SyllabusUnit> units = SyllabusUnitExtractor.extractFromText("""
+                Practical No. 8: Exception Handling
+                Practical 9: Java Swing
+                Practical 9-Part B: Introduction to Java Swing
+                Practical 9: Multithreading
+                Practical 10: Packages and Collections
+                """);
+
+        assertEquals(5, units.size());
+        assertEquals(
+                List.of(
+                        "Exception Handling",
+                        "Java Swing",
+                        "Introduction to Java Swing Part B",
+                        "Multithreading",
+                        "Packages and Collections"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::name).toList());
+        assertEquals(
+                List.of("practical:8", "practical:9", "practical:9:part-b", "practical:9:2", "practical:10"),
+                units.stream().map(SyllabusUnitExtractor.SyllabusUnit::key).toList());
+    }
 }

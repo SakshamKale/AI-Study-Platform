@@ -200,6 +200,49 @@ class MoodleCourseImportServiceTest {
     }
 
     @Test
+    void prefersSyllabusFileTextWhenItListsMorePracticalsThanMoodleText() {
+        when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
+                .thenReturn(readySite());
+        when(moodleClient.getUserCourses("https://moodle.example.edu", "token-value", 7))
+                .thenReturn(List.of(new MoodleCourseSummary(12, "JAVA", "Java Programming", "")));
+        when(moodleClient.getCourseContents("https://moodle.example.edu", "token-value", 12))
+                .thenReturn(List.of(new MoodleSectionSummary(
+                        4,
+                        1,
+                        "Resources",
+                        "",
+                        List.of(new MoodleModuleSummary(
+                                8,
+                                "Syllabus",
+                                "page",
+                                "Practical No. 5: Static keywords",
+                                "")))));
+        when(moodleCourseStore.saveCourse(eq("https://moodle.example.edu"), any(), any()))
+                .thenReturn(courseResponse());
+        when(moodleFileImportService.importFiles(any(), any(), any(), eq(12L), any(), any(), eq(true)))
+                .thenReturn(new MoodleFileImportService.MoodleFileImportResult(
+                        List.of(),
+                        "PRACTICAL NO.05 STATIC KEYWORDS 2 HOURS PRACTICAL NO.06 POLYMORPHISM 2 HOURS PRACTICAL NO.07 INTERFACES 2 HOURS",
+                        List.of()));
+        when(moodleUnitTopicService.saveUnits(eq("moodle.example.edu"), eq(12L), eq("Java Programming"), anyList()))
+                .thenReturn(List.of("STATIC KEYWORDS", "POLYMORPHISM", "INTERFACES"));
+        when(moodleUnitTopicService.listUnits("moodle.example.edu", 12)).thenReturn(List.of(
+                new MoodleUnitTopicResponse(21L, "STATIC KEYWORDS"),
+                new MoodleUnitTopicResponse(22L, "POLYMORPHISM"),
+                new MoodleUnitTopicResponse(23L, "INTERFACES")));
+
+        service.importCourses(request());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SyllabusUnit>> units = ArgumentCaptor.forClass(List.class);
+        verify(moodleUnitTopicService).saveUnits(
+                eq("moodle.example.edu"), eq(12L), eq("Java Programming"), units.capture());
+        assertEquals(
+                List.of("practical:05", "practical:06", "practical:07"),
+                units.getValue().stream().map(SyllabusUnit::key).toList());
+    }
+
+    @Test
     void skipsCourseContentsFailureAndContinues() {
         when(moodleClient.getSiteInfo("https://moodle.example.edu", "token-value"))
                 .thenReturn(readySite());

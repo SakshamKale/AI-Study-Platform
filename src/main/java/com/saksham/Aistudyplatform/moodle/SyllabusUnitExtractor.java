@@ -12,18 +12,31 @@ public final class SyllabusUnitExtractor {
 
     static final int MAX_UNITS = 40;
 
+    private static final String LABEL =
+            "units?|modules?|practicals?|pr\\.?|experiments?|exp\\.?|labs?|"
+                    + "chapters?|topics?|lectures?|weeks?|assignments?";
+
     private static final Pattern LABELED_HEADING = Pattern.compile(
-            "(?i)^(?<label>units?|modules?|practicals?|pr\\.?|experiments?|exp\\.?|labs?|"
-                    + "chapters?|topics?|lectures?|weeks?|assignments?)"
+            "(?i)^(?<label>" + LABEL + ")"
                     + "\\s*[-–.:)]?\\s*"
                     + "(?:no\\.?|number|num\\.?)?\\s*"
                     + "(?<num>[0-9]{1,3}|[ivxlcdm]{1,8})"
+                    + "(?:\\s*[-–]?\\s*part\\s*(?<part>[a-z0-9]+))?"
                     + "(?:\\s*(?:to|-|–|&)\\s*(?:[0-9]{1,3}|[ivxlcdm]{1,8}))?"
                     + "\\b"
                     + "(?:\\s*[:\\-–.)]\\s*(?<title>.+)|\\s+(?<plain>.+))?$");
 
+    private static final Pattern HEADING_BREAK = Pattern.compile(
+            "(?i)(?<!\\A)(?=\\b(?:" + LABEL + ")"
+                    + "\\s*[-–.:)]?\\s*"
+                    + "(?:no\\.?|number|num\\.?)?\\s*"
+                    + "(?:[0-9]{1,3}|[ivxlcdm]{1,8})\\b)");
+
     private static final Pattern NUMBERED_HEADING = Pattern.compile(
             "^(?<num>[0-9]{1,2})[.)]\\s+(?<title>.+)$");
+
+    private static final Pattern TITLE_CUT = Pattern.compile(
+            "(?i)\\s+(?:\\d+\\s*hours?\\b|[a-d]\\)\\s).*$");
 
     private SyllabusUnitExtractor() {
     }
@@ -54,6 +67,17 @@ public final class SyllabusUnitExtractor {
         return stripHtml(html).replace('\u00a0', ' ').trim();
     }
 
+    static List<String> headingLines(String text) {
+        List<String> lines = new ArrayList<>();
+        for (String rawLine : splitHeadings(stripHtml(text)).split("\\R")) {
+            String line = normalize(rawLine);
+            if (!line.isBlank()) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
     static boolean isLabeledHeading(String line) {
         return line != null && LABELED_HEADING.matcher(normalize(line)).matches();
     }
@@ -68,11 +92,7 @@ public final class SyllabusUnitExtractor {
 
     static boolean usesNumberedHeadings(String text) {
         boolean numbered = false;
-        for (String rawLine : stripHtml(text).split("\\R")) {
-            String line = normalize(rawLine);
-            if (line.isBlank()) {
-                continue;
-            }
+        for (String line : headingLines(text)) {
             if (isLabeledHeading(line)) {
                 return false;
             }
@@ -109,16 +129,12 @@ public final class SyllabusUnitExtractor {
     }
 
     private static List<SyllabusUnit> parseUnits(String text) {
-        List<String> lines = new ArrayList<>();
+        List<String> lines = headingLines(text);
         boolean labeled = false;
-        for (String rawLine : stripHtml(text).split("\\R")) {
-            String line = normalize(rawLine);
-            if (line.isBlank()) {
-                continue;
-            }
-            lines.add(line);
+        for (String line : lines) {
             if (isLabeledHeading(line)) {
                 labeled = true;
+                break;
             }
         }
 
@@ -128,7 +144,8 @@ public final class SyllabusUnitExtractor {
             if (unit == null) {
                 continue;
             }
-            units.putIfAbsent(unit.key(), unit);
+            String key = uniqueKey(units, unit.key());
+            units.put(key, new SyllabusUnit(key, unit.name()));
             if (units.size() >= MAX_UNITS) {
                 break;
             }
@@ -141,12 +158,19 @@ public final class SyllabusUnitExtractor {
         if (!matcher.matches()) {
             return null;
         }
-        String title = firstNonBlank(matcher.group("title"), matcher.group("plain"));
+        String title = shortTitle(firstNonBlank(matcher.group("title"), matcher.group("plain")));
         if (title == null) {
             title = line;
         }
+        String part = matcher.group("part");
+        if (part != null && !title.toLowerCase(Locale.ROOT).contains("part " + part.toLowerCase(Locale.ROOT))) {
+            title = title + " Part " + part.toUpperCase(Locale.ROOT);
+        }
         String key = keyPrefix(matcher.group("label")) + ":"
                 + matcher.group("num").toLowerCase(Locale.ROOT);
+        if (part != null && !part.isBlank()) {
+            key = key + ":part-" + part.toLowerCase(Locale.ROOT);
+        }
         return new SyllabusUnit(key, limit(title));
     }
 
@@ -155,11 +179,39 @@ public final class SyllabusUnitExtractor {
         if (!matcher.matches()) {
             return null;
         }
-        String title = matcher.group("title").trim();
-        if (title.length() < 3) {
+        String title = shortTitle(matcher.group("title"));
+        if (title == null || title.length() < 3) {
             return null;
         }
         return new SyllabusUnit("item:" + matcher.group("num"), limit(title));
+    }
+
+    private static String uniqueKey(Map<String, SyllabusUnit> units, String baseKey) {
+        if (!units.containsKey(baseKey)) {
+            return baseKey;
+        }
+        int suffix = 2;
+        String candidate = baseKey + ":" + suffix;
+        while (units.containsKey(candidate)) {
+            suffix++;
+            candidate = baseKey + ":" + suffix;
+        }
+        return candidate;
+    }
+
+    private static String shortTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return null;
+        }
+        String shortened = TITLE_CUT.matcher(title.trim()).replaceFirst("").trim();
+        return shortened.isBlank() ? title.trim() : shortened;
+    }
+
+    private static String splitHeadings(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        return HEADING_BREAK.matcher(text.replace('\u00a0', ' ')).replaceAll("\n");
     }
 
     private static String keyPrefix(String label) {

@@ -191,8 +191,9 @@ the token without importing them. Import start requires chosen `courseIds` and
 imports only those courses. After the chosen courses import, the syllabus is
 read and syllabus topics are created even when the course has no teacher notes.
 Topic headings can be units, modules, practical numbers, experiments, labs,
-chapters, or numbered syllabus lines. A syllabus page can supply that text from
-its Moodle HTML file. Supported PDF and
+chapters, or numbered syllabus lines. If PDF text keeps several Practical No
+headings on one line, each practical still becomes its own topic with a unique
+key. A syllabus page can supply that text from its Moodle HTML file. Supported PDF and
 Office teacher notes are imported as reference files. URL activities, default
 pages, forums, PNG, `.ppt`, and other non-note content are skipped without an
 on-screen error. Automatic unit-note generation runs only when the course has
