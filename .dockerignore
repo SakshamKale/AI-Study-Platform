@@ -1,0 +1,12 @@
+.git
+.gitignore
+.idea
+.vscode
+frontend
+target
+project-context
+phases
+**/.env
+**/.env.*
+*.log
+HELP.md

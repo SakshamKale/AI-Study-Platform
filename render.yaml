@@ -1,0 +1,55 @@
+# Blueprint for a free Render hobby deploy.
+# This file does not create services by itself. Applying it in the Render
+# Dashboard creates the resources. Do not put secret values in this file.
+
+databases:
+  - name: ai-study-platform-db
+    plan: free
+    databaseName: ai_study_platform
+    postgresMajorVersion: "18"
+
+services:
+  - type: web
+    name: ai-study-platform-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_URL
+        fromDatabase:
+          name: ai-study-platform-db
+          property: connectionString
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-study-platform-db
+          property: connectionString
+      - key: DB_USERNAME
+        fromDatabase:
+          name: ai-study-platform-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: ai-study-platform-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+
+  - type: web
+    name: ai-study-platform-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: BACKEND_API_ORIGIN
+        fromService:
+          name: ai-study-platform-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL

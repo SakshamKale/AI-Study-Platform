@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, study workspace, complete unit heading, and study chat composer changes are merged on `main`. This working tree keeps unit chat and note generation on the syllabus and study notes, adds confirmed delete for a chat and a subject on `/study`, and saves unit notes when the learner asks the chat to create them. Phase 8's manual browser verification and commit status remains as recorded below.
+- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, study workspace, complete unit heading, study chat composer, and study workspace cleanup changes are merged on `main`. This working tree prepares a basic free Render deploy: configurable database URL and frontend API origin, a backend Dockerfile, `render.yaml`, and env var names only. The app is not live. Phase 8's manual browser verification and commit status remains as recorded below.
 
 ## What works now
 
@@ -95,6 +95,8 @@ On 2026-12-28, the study chat composer change passed frontend `npm run lint` and
 
 On 2026-12-28, the study workspace cleanup passed **310 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Gemini and Moodle are mocked in automated tests. Frontend `npm run lint` and `npm run build` passed. A browser check of `http://localhost:3001/study` with a fixture account asked about a distinctive defaulter-list token; the chat did not cite `CG_Div_A.pdf`, and that already imported file was marked ignored. Delete chat cleared the conversation after confirmation. Asking to create notes on `REAL WORLD INTERACTION` saved notes that used the OpenGL rendering pipeline and computer-graphics applications from the unit study content. Delete subject removed `Disposable Subject` after confirmation and left `Fixture Graphics` in the workspace.
 
+On 2026-12-28, the Render free-deploy prep passed **317 tests**, 0 failures, 0 errors, and 0 skipped, using JDK 23 and local PostgreSQL. Frontend `npm run lint` and `npm run build` passed. The production frontend build still rewrites `/backend-api/*` to `http://localhost:8080/api/*` when `BACKEND_API_ORIGIN` is unset. Local `GET /api/health` returned `{"status":"ok"}`, and `http://localhost:3000/backend-api/health` plus `http://localhost:3001/backend-api/health` returned the same body. No Render service was created.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
@@ -105,15 +107,15 @@ On 2026-12-28, the study workspace cleanup passed **310 tests**, 0 failures, 0 e
 - Permanent syllabus-to-subject association is not implemented. It is not required for Phase 7 because chat searches all saved PDFs owned by the authenticated user.
 - Manual browser verification of the new retry-after-refresh flow remains to be recorded.
 - No frontend automated test suite exists.
-- No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, Docker setup, CI pipeline, observability, or deployment configuration exists.
+- No production CORS policy, secure HttpOnly cookie session, CSRF strategy, migration tool, CI pipeline, observability, or live deployment exists. The working tree adds a backend Dockerfile and Render Blueprint files for a free hobby deploy; those files have not been applied, and no Render service is running from this work.
 - Calendar event creation, progress dashboard, caching, queue, and scaling features are not implemented.
 
 ## Phase 9 plan
 
 Phase 9 slices 1 through 8 are merged. Slice 8 extracts typed or image timetable details, lets the learner correct them, and continues through the existing unsaved planner draft. Backend validation remains authoritative for exam dates and owned unit matches. The draft is not saved until the existing Save action. Voice input remains deferred. The Moodle token is not saved or logged.
 
-After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen, opened a study workspace after Moodle import, rejoined wrapped syllabus lines so the right panel shows complete unit headings, and kept the chat composer at the bottom of the center column. This working tree uses only the syllabus and study notes for unit chat and note generation, adds confirmed delete for a chat and a subject on `/study`, and saves unit notes when the chat is asked to create them. Generated AI note placement is still undecided. Phase 10 has not started.
+After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen, opened a study workspace after Moodle import, rejoined wrapped syllabus lines so the right panel shows complete unit headings, kept the chat composer at the bottom of the center column, used only the syllabus and study notes for unit chat and note generation, added confirmed delete for a chat and a subject on `/study`, and saved unit notes when the chat is asked to create them. This working tree prepares Render free-deploy files and configurable database and frontend API origins. Generated AI note placement is still undecided. Phase 10 has not started.
 
 ## Next development task
 
-Next, review the study workspace cleanup: open `/study`, confirm a defaulter or name-list file is not used as chat context, delete chat and delete subject work after confirmation, and asking to create notes on a unit saves notes from that unit. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10 until this change is reviewed.
+Next, review the Render free-deploy prep: confirm local run still uses localhost defaults, then create the Render Postgres, backend, and frontend services only if that deploy is wanted. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10.

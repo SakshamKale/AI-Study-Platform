@@ -13,7 +13,7 @@
 | Backend authorization | Topic repositories query by owner email | Frontend checks are not security. The database query itself limits access to the authenticated user. |
 | Hide non-owned topics as not found | Owner-scoped lookup returns `TopicNotFoundException` | Avoids revealing whether another user's topic ID exists. |
 | Environment-based secrets | Database credentials and JWT secret use environment variables | Prevents credentials from being committed to source control. |
-| Local API proxy | Next.js forwards `/backend-api/*` to Spring Boot | Lets browser requests work locally without adding a backend CORS policy yet. |
+| Local API proxy | Next.js forwards `/backend-api/*` to `BACKEND_API_ORIGIN`, default `http://localhost:8080` | Lets browser requests stay same-origin locally and on a host such as Render without adding a backend CORS policy yet. |
 | Temporary token storage | Frontend uses `sessionStorage` | It makes the Bearer-token flow easy to learn and clears when the browser tab closes. It is not the final production approach. |
 | Hibernate schema update | `ddl-auto=update` | Convenient for early local development. A migration tool is required before production database management. |
 | Phase 1 scope narrowed | `subject` remains text on `Topic`; no independent `Subject` model; `Note` built in Phase 4 | An independent Subject model is deferred until needed. Note persistence and endpoints were moved into Phase 4 Slice 1 alongside planned AI Notes Generation. |
@@ -63,7 +63,7 @@
 - Phase 6 Slices 1–5 implement quiz and flashcard APIs, AI generation, history, and topic-page UI. The 2026-12-24 full backend suite passed 149 tests; frontend lint and build passed. Manual browser verification and a clean commit remain before Phase 6 is complete.
 - Production browser authentication design: secure HttpOnly cookies and CSRF protection are planned, but not designed.
 - Database migration tool choice.
-- Deployment target, domain, secret manager, monitoring stack, and backup strategy.
+- Live deployment target, domain, secret manager, monitoring stack, and backup strategy. The repository contains Render free-deploy prep files, but no Render services have been created from this work.
 - When pgvector indexes or asynchronous embedding jobs become necessary; current retrieval is implemented with pgvector, but index choice and embedding backfill performance need measured evidence.
 - Phase 5 document persistence shape: owner-scoped metadata and page rows (`syllabus_documents`, `syllabus_pages`) store extracted PDFBox/Gemini Vision text. Original PDF binaries are not stored; Phase 7 stores chunk text and embeddings in `syllabus_chunks`.
 - Phase 7 has 167 passing backend tests and passing frontend lint/build as of 2026-12-25. Live browser/Gemini verification and a clean commit remain before the phase is closed.
