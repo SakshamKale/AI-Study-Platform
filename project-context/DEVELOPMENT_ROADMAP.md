@@ -20,7 +20,7 @@ The official roadmap has 20 phases, numbered 0 through 19, plus a parallel AI fo
 | 6 | Generate quizzes/flashcards and track attempts and scores | Feature slices 1–5 implemented; backend/frontend automated checks pass; manual browser verification and clean commit remain |
 | 7 | Answer PDF questions with retrieval, pgvector, and citations | RAG implementation and automated checks complete; live browser/Gemini smoke test and clean commit remain |
 | 8 | Bounded Study Coach agent that drafts study plans | Implemented; automated checks pass; manual browser review and clean commit remain |
-| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Planned; eight slices in `phases/PHASE-9.md` |
+| 9 | Read-only Moodle import, section and syllabus topics, and natural-language planner input | Slices 1–7 merged; slice 8 implemented pending review; live checks remain; eight slices in `phases/PHASE-9.md` |
 
 ## AI reliability
 
@@ -56,7 +56,7 @@ Study these in manageable blocks alongside product work:
 
 ## Recommended next step
 
-Phase 4 testing is complete (owner-confirmed). Phase 5 and Phase 6 implementations are in place with automated checks passing; their manual browser checks and clean commits remain. Phase 7 implements chunking, Gemini embeddings stored in pgvector, owner-scoped retrieval across all saved PDFs, Gemini-grounded answers, validated citations, and temporary `/chat` UI. Its live browser/Gemini smoke test and clean commit remain. Phase 8 implements owner-scoped study context, a validated Gemini plan draft, explicit save/list/read/delete APIs, and the `/study-plan` UI. On 2026-12-26, the full backend suite passed 196 tests and frontend lint/build passed. Phase 8 still needs manual browser review and a clean commit before closure. Phase 9 follows `phases/PHASE-9.md`: Moodle connection, course subjects, syllabus unit topics, file extraction, background import, unit study, typed planning, and a timetable image. Voice input is deferred. Slices 1 through 6 are merged. Slice 7 parses typed free-time and exam-timetable text into the existing unsaved draft. The timetable image remains a later slice.
+Phase 4 testing is complete (owner-confirmed). Phase 5 and Phase 6 implementations are in place with automated checks passing; their manual browser checks and clean commits remain. Phase 7 implements chunking, Gemini embeddings stored in pgvector, owner-scoped retrieval across all saved PDFs, Gemini-grounded answers, validated citations, and temporary `/chat` UI. Its live browser/Gemini smoke test and clean commit remain. Phase 8 implements owner-scoped study context, a validated Gemini plan draft, explicit save/list/read/delete APIs, and the `/study-plan` UI. On 2026-12-26, the full backend suite passed 196 tests and frontend lint/build passed. Phase 8 still needs manual browser review and a clean commit before closure. Phase 9 follows `phases/PHASE-9.md`: Moodle connection, course subjects, syllabus unit topics, file extraction, background import, unit study, typed planning, and a timetable image. Voice input is deferred. Slices 1 through 7 are merged. Slice 8 extracts a typed or image timetable, lets the learner correct the details, and continues through the existing unsaved draft.
 
 ## Architecture sequence
 

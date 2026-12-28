@@ -116,6 +116,9 @@ export type StudyPlanSession = {
   goal: string;
 };
 export type StudyPlanDraftInput = { examDate: string; weeklyAvailability: StudyAvailabilityWindow[] };
+export type PlannerExam = { subject: string; examDate: string; units: string[] };
+export type PlannerAvailability = { dayOfWeek: Weekday; startTime: string; endTime: string };
+export type StudyPlanExtract = { exams: PlannerExam[]; weeklyAvailability: PlannerAvailability[]; issues: string[] };
 export type StudyPlanDraft = { examDate: string; sessions: StudyPlanSession[] };
 export type StudyPlan = StudyPlanDraft & { id: number; createdAt: string };
 export type StudyPlanSaveInput = { examDate: string; sessions: StudyPlanSession[] };
@@ -217,6 +220,28 @@ export const generateStudyPlanDraftFromText = (token: string, freeTimeText: stri
     method: "POST",
     headers: authHeaders(token),
     body: JSON.stringify({ freeTimeText, timetableText }),
+  });
+export const extractStudyPlanFromText = (token: string, freeTimeText: string, timetableText: string) =>
+  request<StudyPlanExtract>("/study-plans/extract-text", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ freeTimeText, timetableText }),
+  });
+export const extractStudyPlanFromImage = (token: string, freeTimeText: string, file: File) => {
+  const body = new FormData();
+  body.append("freeTimeText", freeTimeText);
+  body.append("file", file);
+  return request<StudyPlanExtract>("/study-plans/extract-image", {
+    method: "POST",
+    headers: authHeaders(token),
+    body,
+  });
+};
+export const generateStudyPlanDraftFromDetails = (token: string, input: { exams: PlannerExam[]; weeklyAvailability: PlannerAvailability[] }) =>
+  request<StudyPlanDraft>("/study-plans/from-details", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(input),
   });
 export const saveStudyPlan = (token: string, input: StudyPlanSaveInput) =>
   request<StudyPlan>("/study-plans", { method: "POST", headers: authHeaders(token), body: JSON.stringify(input) });

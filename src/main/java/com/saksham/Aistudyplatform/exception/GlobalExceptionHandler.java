@@ -153,6 +153,11 @@ public ResponseEntity<String> handleValidationErrors(
         return ResponseEntity.badRequest().body(ex.getMessage());
     }
 
+    @ExceptionHandler(UnreadableTimetableImageException.class)
+    public ResponseEntity<String> handleUnreadableTimetableImage(UnreadableTimetableImageException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(ex.getMessage());
+    }
+
     @ExceptionHandler(StudyPlanNotFoundException.class)
     public ResponseEntity<String> handleStudyPlanNotFound(StudyPlanNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
