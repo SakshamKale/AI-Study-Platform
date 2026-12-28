@@ -1,0 +1,311 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { DashboardHeader } from "@/components/DashboardHeader";
+import { FlashcardPanel } from "@/components/FlashcardPanel";
+import { QuizPanel } from "@/components/QuizPanel";
+import {
+  chatWithMoodleUnit,
+  getMoodleCourses,
+  getMoodleUnitWorkspace,
+  MoodleCourse,
+  MoodleUnitTopic,
+  MoodleUnitWorkspace,
+  SyllabusChatResponse,
+  uploadMoodleUnitFile,
+} from "@/lib/api";
+import { clearSession, getToken } from "@/lib/session";
+
+type ChatMessage = { question: string; response: SyllabusChatResponse };
+type Overlay = "quiz" | "flashcards" | null;
+
+function isUnauthorized(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return normalized.includes("unauthorized") || normalized.includes("401");
+}
+
+export function StudyWorkspaceClient() {
+  const router = useRouter();
+  const [courses, setCourses] = useState<MoodleCourse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [openCourseId, setOpenCourseId] = useState<number | null>(null);
+  const [selectedUnit, setSelectedUnit] = useState<MoodleUnitTopic | null>(null);
+  const [workspace, setWorkspace] = useState<MoodleUnitWorkspace | null>(null);
+  const [question, setQuestion] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [overlay, setOverlay] = useState<Overlay>(null);
+
+  const selectedCourse = useMemo(
+    () => courses.find((course) => (course.unitTopics ?? []).some((unit) => unit.topicId === selectedUnit?.topicId)) ?? null,
+    [courses, selectedUnit],
+  );
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    getMoodleCourses(token)
+      .then((loaded) => {
+        setCourses(loaded);
+        const firstCourse = loaded.find((course) => (course.unitTopics ?? []).length > 0) ?? loaded[0] ?? null;
+        if (firstCourse) {
+          setOpenCourseId(firstCourse.id);
+          const firstUnit = firstCourse.unitTopics?.[0] ?? null;
+          setSelectedUnit(firstUnit);
+        }
+      })
+      .catch((caught) => {
+        const message = caught instanceof Error ? caught.message : "Unable to load imported courses.";
+        if (isUnauthorized(message)) {
+          clearSession();
+          router.replace("/login");
+          return;
+        }
+        setError(message);
+      })
+      .finally(() => setLoading(false));
+  }, [router]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !selectedUnit) {
+      return;
+    }
+    let cancelled = false;
+    getMoodleUnitWorkspace(token, selectedUnit.topicId)
+      .then((loaded) => {
+        if (!cancelled) setWorkspace(loaded);
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        const message = caught instanceof Error ? caught.message : "Unable to load this unit.";
+        if (isUnauthorized(message)) {
+          clearSession();
+          router.replace("/login");
+          return;
+        }
+        setError(message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router, selectedUnit]);
+
+  function selectUnit(unit: MoodleUnitTopic) {
+    setSelectedUnit(unit);
+    setWorkspace(null);
+    setMessages([]);
+    setQuestion("");
+    setOverlay(null);
+    setError("");
+  }
+
+  async function askQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = getToken();
+    const trimmed = question.trim();
+    if (!token || !selectedUnit || !trimmed || asking) return;
+    setAsking(true);
+    setError("");
+    try {
+      const response = await chatWithMoodleUnit(token, selectedUnit.topicId, trimmed);
+      setMessages((current) => [...current, { question: trimmed, response }]);
+      setQuestion("");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to ask about this unit.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  async function uploadPdf(file: File | undefined) {
+    const token = getToken();
+    if (!token || !selectedUnit || !file) return;
+    setUploading(true);
+    setError("");
+    try {
+      await uploadMoodleUnitFile(token, selectedUnit.topicId, file);
+      setWorkspace(await getMoodleUnitWorkspace(token, selectedUnit.topicId));
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to upload this PDF.";
+      if (isUnauthorized(message)) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      setError(message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="app-shell study-workspace-shell">
+      <DashboardHeader />
+      <div className={`study-workspace${overlay ? " is-blurred" : ""}`}>
+        <aside className="study-left" aria-label="Imported courses">
+          <div className="study-left-heading">
+            <p className="eyebrow">Courses</p>
+            <h1>Study workspace</h1>
+            <Link className="back-link" href="/moodle">Import from Moodle</Link>
+          </div>
+          {loading ? <p className="loading">Loading courses…</p> : courses.length === 0 ? (
+            <div className="empty">
+              <h2>No imported courses yet</h2>
+              <p>Import a Moodle course to start studying its units.</p>
+              <Link className="button button-primary" href="/moodle">Open Moodle import</Link>
+            </div>
+          ) : courses.map((course) => (
+            <details
+              key={course.id}
+              className="course-dropdown"
+              open={openCourseId === course.id}
+              onToggle={(event) => {
+                if (event.currentTarget.open) setOpenCourseId(course.id);
+              }}
+            >
+              <summary>{course.subjectName}</summary>
+              <ul>
+                {(course.unitTopics ?? []).map((unit) => (
+                  <li key={unit.topicId}>
+                    <button
+                      className={`unit-button${selectedUnit?.topicId === unit.topicId ? " active" : ""}`}
+                      type="button"
+                      onClick={() => selectUnit(unit)}
+                    >
+                      {unit.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+          {selectedUnit && (
+            <div className="unit-upload">
+              <label htmlFor="unit-pdf">Upload a PDF for {selectedUnit.name}</label>
+              <input
+                id="unit-pdf"
+                type="file"
+                accept="application/pdf"
+                disabled={uploading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void uploadPdf(file);
+                }}
+              />
+              <p className="input-help">Chat uses this PDF when it belongs to the selected unit.</p>
+              {(workspace?.files ?? []).length > 0 && (
+                <ul>
+                  {workspace?.files.map((file) => (
+                    <li key={file.id ?? file.fileName}>{file.fileName}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </aside>
+
+        <section className="study-center" aria-label="Unit chat">
+          {error && <div className="alert" role="alert">{error}</div>}
+          {selectedUnit ? (
+            <>
+              <div className="study-center-heading">
+                <p className="eyebrow">{selectedCourse?.subjectName ?? workspace?.subject}</p>
+                <h2>{selectedUnit.name}</h2>
+                <p>Ask about this unit or the imported course files.</p>
+              </div>
+              <div className="pdf-chat-messages">
+                {messages.length === 0 ? (
+                  <p className="loading">Ask a question about this unit.</p>
+                ) : messages.map((message, index) => (
+                  <div className="pdf-chat-turn" key={`${message.question}-${index}`}>
+                    <div className="pdf-chat-question"><strong>You</strong><p>{message.question}</p></div>
+                    <div className="pdf-chat-answer">
+                      <strong>Study chat</strong>
+                      <p>{message.response.answer}</p>
+                      {message.response.citations.length > 0 && (
+                        <div className="pdf-chat-citations">
+                          <span>Sources</span>
+                          <ul>
+                            {message.response.citations.map((citation, citationIndex) => (
+                              <li key={`${citation.fileName}-${citation.pageNumber}-${citationIndex}`}>
+                                {citation.fileName}, page {citation.pageNumber}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <form className="pdf-chat-form" onSubmit={(event) => void askQuestion(event)}>
+                <label className="sr-only" htmlFor="unit-chat-question">Question</label>
+                <textarea
+                  id="unit-chat-question"
+                  value={question}
+                  maxLength={2000}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="Ask about this unit"
+                />
+                <button className="button button-primary" type="submit" disabled={asking || !question.trim()}>
+                  {asking ? "Asking…" : "Ask"}
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="loading">Select a unit to start chatting.</p>
+          )}
+        </section>
+
+        <aside className="study-right" aria-label="Unit headings">
+          <p className="eyebrow">This unit</p>
+          <h2>{selectedUnit?.name ?? "Headings"}</h2>
+          {(workspace?.listedTopics ?? []).length === 0 ? (
+            <p className="loading">No headings were listed under this unit.</p>
+          ) : (
+            <ul className="unit-heading-list">
+              {workspace?.listedTopics.map((heading) => <li key={heading}>{heading}</li>)}
+            </ul>
+          )}
+        </aside>
+      </div>
+
+      <div className="study-float-actions">
+        <Link className="button button-secondary" href="/study-plan">Create plan</Link>
+        <button className="button button-secondary" type="button" disabled={!selectedUnit} onClick={() => setOverlay("flashcards")}>
+          Flashcards
+        </button>
+        <button className="button button-primary" type="button" disabled={!selectedUnit} onClick={() => setOverlay("quiz")}>
+          Quiz
+        </button>
+      </div>
+
+      {overlay && selectedUnit && (
+        <div className="study-overlay" role="dialog" aria-modal="true" aria-label={overlay === "quiz" ? "Quiz" : "Flashcards"}>
+          <div className="study-overlay-panel">
+            <div className="study-overlay-toolbar">
+              <h2>{overlay === "quiz" ? "Quiz" : "Flashcards"}</h2>
+              <button className="button button-secondary button-small" type="button" onClick={() => setOverlay(null)}>Close</button>
+            </div>
+            {overlay === "quiz" ? <QuizPanel topicId={selectedUnit.topicId} /> : <FlashcardPanel topicId={selectedUnit.topicId} />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

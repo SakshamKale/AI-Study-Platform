@@ -158,6 +158,14 @@ export type MoodleCourse = {
 };
 export type MoodleAvailableCourse = { moodleCourseId: number; fullName: string; shortName: string };
 export type MoodleCourseImport = { courses: MoodleCourse[]; skipped: string[] };
+export type MoodleImportedFile = { id: number | null; fileName: string; role: string; pageCount: number; characterCount: number };
+export type MoodleUnitWorkspace = {
+  topicId: number;
+  subject: string;
+  unitName: string;
+  listedTopics: string[];
+  files: MoodleImportedFile[];
+};
 export type MoodleImportJob = {
   id: number;
   status: string;
@@ -294,6 +302,17 @@ export const chatWithMoodleUnit = (token: string, topicId: number, question: str
     headers: authHeaders(token),
     body: JSON.stringify({ question }),
   });
+export const getMoodleUnitWorkspace = (token: string, topicId: number) =>
+  request<MoodleUnitWorkspace>(`/moodle/units/${topicId}`, { headers: authHeaders(token) });
+export const uploadMoodleUnitFile = (token: string, topicId: number, file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return request<MoodleImportedFile>(`/moodle/units/${topicId}/files`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body,
+  });
+};
 export const checkMoodleConnection = (token: string, siteUrl: string, moodleToken: string) =>
   request<MoodleConnectionCheck>("/moodle/connection-check", {
     method: "POST",

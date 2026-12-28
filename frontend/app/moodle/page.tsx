@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
-import { chatWithMoodleUnit, checkMoodleConnection, generateMoodleUnitNote, getMoodleCourses, getMoodleImportJob, getNotes, listAvailableMoodleCourses, MoodleAvailableCourse, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, Note, startMoodleImport, SyllabusChatResponse } from "@/lib/api";
+import { checkMoodleConnection, getMoodleCourses, getMoodleImportJob, listAvailableMoodleCourses, MoodleAvailableCourse, MoodleConnectionCheck, MoodleCourse, MoodleImportJob, startMoodleImport } from "@/lib/api";
 import { clearSession, getToken } from "@/lib/session";
 
 function isUnauthorized(message: string): boolean {
@@ -29,10 +29,6 @@ export default function MoodleConnectionPage() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [job, setJob] = useState<MoodleImportJob | null>(null);
-  const [unitNotes, setUnitNotes] = useState<Record<number, Note>>({});
-  const [unitQuestions, setUnitQuestions] = useState<Record<number, string>>({});
-  const [unitAnswers, setUnitAnswers] = useState<Record<number, SyllabusChatResponse>>({});
-  const [busyTopicId, setBusyTopicId] = useState<number | null>(null);
 
   useEffect(() => {
     const token = getToken();
@@ -41,27 +37,9 @@ export default function MoodleConnectionPage() {
       return;
     }
     getMoodleCourses(token)
-      .then((loaded) => {
-        setCourses(loaded);
-        void loadUnitNotes(token, loaded);
-      })
+      .then(setCourses)
       .catch(() => setCourses([]));
   }, [router]);
-
-  async function loadUnitNotes(token: string, loaded: MoodleCourse[]) {
-    const notes: Record<number, Note> = {};
-    for (const course of loaded) {
-      for (const topic of course.unitTopics ?? []) {
-        try {
-          const topicNotes = await getNotes(token, String(topic.topicId));
-          if (topicNotes[0]) notes[topic.topicId] = topicNotes[0];
-        } catch {
-          // Keep the imported course visible even if one unit note cannot be loaded.
-        }
-      }
-    }
-    setUnitNotes(notes);
-  }
 
   function toggleCourse(courseId: number) {
     setSelectedCourseIds((current) => current.includes(courseId)
@@ -129,9 +107,7 @@ export default function MoodleConnectionPage() {
       }
       setSkipped(visibleSkipped(current.skipped));
       if (current.status === "COMPLETED") {
-        const loaded = await getMoodleCourses(token);
-        setCourses(loaded);
-        await loadUnitNotes(token, loaded);
+        router.replace("/study");
       } else {
         setError(current.errorMessage || "Moodle import did not finish.");
       }
@@ -148,64 +124,10 @@ export default function MoodleConnectionPage() {
     }
   }
 
-  async function generateUnitNote(topicId: number) {
-    const token = getToken();
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
-    setBusyTopicId(topicId);
-    setError("");
-    try {
-      const note = await generateMoodleUnitNote(token, topicId);
-      setUnitNotes((current) => ({ ...current, [topicId]: note }));
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Unable to generate this unit note.";
-      if (isUnauthorized(message)) {
-        clearSession();
-        router.replace("/login");
-        return;
-      }
-      setError(message);
-    } finally {
-      setBusyTopicId(null);
-    }
-  }
-
-  async function askUnitQuestion(event: FormEvent<HTMLFormElement>, topicId: number) {
-    event.preventDefault();
-    const token = getToken();
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
-    const question = (unitQuestions[topicId] ?? "").trim();
-    if (!question) {
-      return;
-    }
-    setBusyTopicId(topicId);
-    setError("");
-    try {
-      const answer = await chatWithMoodleUnit(token, topicId, question);
-      setUnitAnswers((current) => ({ ...current, [topicId]: answer }));
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Unable to answer this unit question.";
-      if (isUnauthorized(message)) {
-        clearSession();
-        router.replace("/login");
-        return;
-      }
-      setError(message);
-    } finally {
-      setBusyTopicId(null);
-    }
-  }
-
   return (
     <div className="app-shell">
       <DashboardHeader />
       <main className="page">
-        <Link className="back-link" href="/topics">← Back to subjects</Link>
         <section className="hero">
           <div>
             <p className="eyebrow">Read-only connection</p>
@@ -215,6 +137,9 @@ export default function MoodleConnectionPage() {
               and then cleared. It is not saved.
             </p>
           </div>
+          {courses.length > 0 && (
+            <Link className="button button-secondary" href="/study">Open study workspace</Link>
+          )}
         </section>
 
         {error && <div className="alert" role="alert">{error}</div>}
@@ -261,7 +186,7 @@ export default function MoodleConnectionPage() {
         {availableCourses.length > 0 && (
           <section aria-label="Choose Moodle courses">
             <h2>Choose courses to import</h2>
-            <p>Only the selected courses are imported. After import, unit notes are generated automatically.</p>
+            <p>Only the selected courses are imported. After import, the study workspace opens.</p>
             <ul>
               {availableCourses.map((course) => (
                 <li key={course.moodleCourseId}>
@@ -289,99 +214,6 @@ export default function MoodleConnectionPage() {
           <div className="alert" role="status">
             {skipped.map((item, index) => <p key={`${item}-${index}`}>{item}</p>)}
           </div>
-        )}
-        {courses.length > 0 && (
-          <section aria-label="Imported Moodle courses">
-            <h2>Imported courses</h2>
-            <p>Each course is stored as a subject. Syllabus units become topics even when the course has no teacher notes. Sections organize the course resources. Supported PDF and Office notes are extracted. Unit notes are generated after import only when teacher notes are present.</p>
-            {courses.map((course) => (
-              <article key={course.id}>
-                <h3>{course.subjectName}</h3>
-                {(course.files ?? []).length > 0 && (
-                  <div>
-                    <p>Imported files</p>
-                    <ul>
-                      {course.files.map((file, index) => (
-                        <li key={file.id ?? `${course.id}-${file.fileName}-${index}`}>{file.fileName} ({file.role.toLowerCase()})</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {(course.unitTopics ?? []).length > 0 && (
-                  <div>
-                    <p>Unit topics</p>
-                    <ul>
-                      {course.unitTopics.map((topic) => (
-                        <li key={`${course.id}-${topic.topicId}`}>
-                          <p>{topic.name}</p>
-                          <button
-                            className="button button-secondary button-small"
-                            type="button"
-                            disabled={busyTopicId === topic.topicId}
-                            onClick={() => void generateUnitNote(topic.topicId)}
-                          >
-                            {busyTopicId === topic.topicId ? "Working…" : "Generate note"}
-                          </button>
-                          {unitNotes[topic.topicId] && (
-                            <div>
-                              <strong>{unitNotes[topic.topicId].title}</strong>
-                              <p>{unitNotes[topic.topicId].summary}</p>
-                              <Link href={`/topics/${topic.topicId}`}>Open topic notes</Link>
-                            </div>
-                          )}
-                          <form className="form" onSubmit={(event) => void askUnitQuestion(event, topic.topicId)}>
-                            <div className="field">
-                              <label htmlFor={`unit-question-${topic.topicId}`}>Ask about this unit</label>
-                              <input
-                                id={`unit-question-${topic.topicId}`}
-                                value={unitQuestions[topic.topicId] ?? ""}
-                                onChange={(event) => setUnitQuestions((current) => ({
-                                  ...current,
-                                  [topic.topicId]: event.target.value,
-                                }))}
-                                maxLength={2000}
-                              />
-                            </div>
-                            <button className="button button-primary button-small" type="submit" disabled={busyTopicId === topic.topicId}>
-                              Ask
-                            </button>
-                          </form>
-                          {unitAnswers[topic.topicId] && (
-                            <div>
-                              <p>{unitAnswers[topic.topicId].answer}</p>
-                              {unitAnswers[topic.topicId].citations.length > 0 && (
-                                <ul>
-                                  {unitAnswers[topic.topicId].citations.map((citation, citationIndex) => (
-                                    <li key={`${citation.fileName}-${citation.pageNumber}-${citationIndex}`}>
-                                      {citation.fileName}, page {citation.pageNumber}
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <ul>
-                  {course.sections.map((section) => (
-                    <li key={`${course.id}-${section.moodleSectionId}`}>
-                      {section.name}
-                      {section.modules.length > 0 && (
-                        <ul>
-                          {section.modules.map((module) => (
-                            <li key={module.moodleModuleId}>{module.name}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-          </section>
         )}
       </main>
     </div>

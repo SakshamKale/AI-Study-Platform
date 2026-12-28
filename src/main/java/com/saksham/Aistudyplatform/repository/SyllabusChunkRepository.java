@@ -58,6 +58,7 @@ public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Lo
               and chunk.document.fileRole = 'REFERENCE'
               and chunk.document.moodleSiteHost = :siteHost
               and chunk.document.moodleCourseId = :moodleCourseId
+              and (chunk.document.moodleTopicId is null or chunk.document.moodleTopicId = :topicId)
               and chunk.embedding is not null
             order by cosine_distance(chunk.embedding, :queryEmbedding)
             """)
@@ -65,6 +66,7 @@ public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Lo
             @Param("email") String email,
             @Param("siteHost") String siteHost,
             @Param("moodleCourseId") Long moodleCourseId,
+            @Param("topicId") Long topicId,
             @Param("queryEmbedding") float[] queryEmbedding,
             Pageable pageable);
 }

@@ -61,6 +61,9 @@ public class SyllabusDocument {
     @Column(name = "moodle_module_id")
     private Long moodleModuleId;
 
+    @Column(name = "moodle_topic_id")
+    private Long moodleTopicId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -161,6 +164,14 @@ public class SyllabusDocument {
 
     public void setMoodleModuleId(Long moodleModuleId) {
         this.moodleModuleId = moodleModuleId;
+    }
+
+    public Long getMoodleTopicId() {
+        return moodleTopicId;
+    }
+
+    public void setMoodleTopicId(Long moodleTopicId) {
+        this.moodleTopicId = moodleTopicId;
     }
 
     public boolean isUploadedDocument() {

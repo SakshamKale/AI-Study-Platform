@@ -7,9 +7,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.saksham.Aistudyplatform.dto.MoodleAvailableCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckRequest;
@@ -18,12 +21,15 @@ import com.saksham.Aistudyplatform.dto.MoodleCourseImportResponse;
 import com.saksham.Aistudyplatform.dto.MoodleCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
 import com.saksham.Aistudyplatform.dto.MoodleImportStartRequest;
+import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
+import com.saksham.Aistudyplatform.dto.MoodleUnitWorkspaceResponse;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
+import com.saksham.Aistudyplatform.service.MoodleUnitFileService;
 import com.saksham.Aistudyplatform.service.MoodleUnitStudyService;
 
 import jakarta.validation.Valid;
@@ -36,16 +42,19 @@ public class MoodleController {
     private final MoodleCourseImportService moodleCourseImportService;
     private final MoodleImportJobService moodleImportJobService;
     private final MoodleUnitStudyService moodleUnitStudyService;
+    private final MoodleUnitFileService moodleUnitFileService;
 
     public MoodleController(
             MoodleConnectionService moodleConnectionService,
             MoodleCourseImportService moodleCourseImportService,
             MoodleImportJobService moodleImportJobService,
-            MoodleUnitStudyService moodleUnitStudyService) {
+            MoodleUnitStudyService moodleUnitStudyService,
+            MoodleUnitFileService moodleUnitFileService) {
         this.moodleConnectionService = moodleConnectionService;
         this.moodleCourseImportService = moodleCourseImportService;
         this.moodleImportJobService = moodleImportJobService;
         this.moodleUnitStudyService = moodleUnitStudyService;
+        this.moodleUnitFileService = moodleUnitFileService;
     }
 
     @PostMapping("/connection-check")
@@ -81,6 +90,19 @@ public class MoodleController {
     @GetMapping("/courses")
     public List<MoodleCourseResponse> listCourses() {
         return moodleCourseImportService.listCourses();
+    }
+
+    @GetMapping("/units/{topicId}")
+    public MoodleUnitWorkspaceResponse unitWorkspace(@PathVariable long topicId) {
+        return moodleUnitStudyService.unitWorkspace(topicId);
+    }
+
+    @PostMapping(value = "/units/{topicId}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public MoodleImportedFileResponse uploadUnitFile(
+            @PathVariable long topicId,
+            @RequestPart("file") MultipartFile file) {
+        return moodleUnitFileService.upload(topicId, file);
     }
 
     @PostMapping("/units/{topicId}/notes")

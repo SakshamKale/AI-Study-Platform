@@ -15,14 +15,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
 import com.saksham.Aistudyplatform.dto.MoodleAvailableCourseResponse;
 import com.saksham.Aistudyplatform.dto.MoodleConnectionCheckResponse;
 import com.saksham.Aistudyplatform.exception.GlobalExceptionHandler;
 import com.saksham.Aistudyplatform.exception.InvalidMoodleConnectionException;
 import com.saksham.Aistudyplatform.dto.MoodleImportJobResponse;
+import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
+import com.saksham.Aistudyplatform.dto.MoodleUnitWorkspaceResponse;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.entity.NoteSource;
@@ -30,6 +36,7 @@ import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
+import com.saksham.Aistudyplatform.service.MoodleUnitFileService;
 import com.saksham.Aistudyplatform.service.MoodleUnitStudyService;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,6 +54,9 @@ class MoodleControllerTest {
     @Mock
     private MoodleUnitStudyService moodleUnitStudyService;
 
+    @Mock
+    private MoodleUnitFileService moodleUnitFileService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -56,7 +66,8 @@ class MoodleControllerTest {
                         moodleConnectionService,
                         moodleCourseImportService,
                         moodleImportJobService,
-                        moodleUnitStudyService))
+                        moodleUnitStudyService,
+                        moodleUnitFileService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -165,6 +176,31 @@ class MoodleControllerTest {
 
         mockMvc.perform(post("/api/moodle/units/99/notes"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unitWorkspaceReturnsHeadingsWithoutAToken() throws Exception {
+        when(moodleUnitStudyService.unitWorkspace(21L)).thenReturn(new MoodleUnitWorkspaceResponse(
+                21L, "Java Programming", "Introduction", List.of("arrays", "loops"), List.of()));
+
+        mockMvc.perform(get("/api/moodle/units/21"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unitName").value("Introduction"))
+                .andExpect(jsonPath("$.listedTopics[0]").value("arrays"))
+                .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void unitFileUploadDoesNotReturnAToken() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "week1.pdf", "application/pdf", new byte[] {1, 2, 3});
+        when(moodleUnitFileService.upload(eq(21L), any()))
+                .thenReturn(new MoodleImportedFileResponse(9L, "week1.pdf", "REFERENCE", 2, 40));
+
+        mockMvc.perform(multipart("/api/moodle/units/21/files").file(file))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fileName").value("week1.pdf"))
+                .andExpect(jsonPath("$.token").doesNotExist());
     }
 
     @Test

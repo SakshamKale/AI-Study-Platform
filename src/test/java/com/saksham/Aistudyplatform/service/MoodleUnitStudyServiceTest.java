@@ -48,6 +48,7 @@ class MoodleUnitStudyServiceTest {
     @Mock private GeminiEmbeddingClient geminiEmbeddingClient;
     @Mock private SyllabusChunkRepository syllabusChunkRepository;
     @Mock private SyllabusAnswerGenerator syllabusAnswerGenerator;
+    @Mock private MoodleUnitFileService moodleUnitFileService;
 
     private MoodleUnitStudyService service;
 
@@ -62,7 +63,8 @@ class MoodleUnitStudyServiceTest {
                 syllabusEmbeddingService,
                 geminiEmbeddingClient,
                 syllabusChunkRepository,
-                syllabusAnswerGenerator);
+                syllabusAnswerGenerator,
+                moodleUnitFileService);
     }
 
     @AfterEach
@@ -122,7 +124,7 @@ class MoodleUnitStudyServiceTest {
     void unitChatRetrievesOnlyThatCourseReferenceChunks() {
         when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
                 21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction"));
-        when(syllabusEmbeddingService.prepareMoodleReferenceDocuments("moodle.example.edu", 12L)).thenReturn(true);
+        when(syllabusEmbeddingService.prepareMoodleReferenceDocuments("moodle.example.edu", 12L, 21L)).thenReturn(true);
         when(geminiEmbeddingClient.embed(List.of("What is an array?"))).thenReturn(List.of(new float[] {0.1f}));
         SyllabusDocument document = new SyllabusDocument();
         document.setFileName("week1.pdf");
@@ -131,7 +133,7 @@ class MoodleUnitStudyServiceTest {
         chunk.setDocument(document);
         chunk.setPageNumber(2);
         when(syllabusChunkRepository.findNearestMoodleReferenceForOwner(
-                eq(EMAIL), eq("moodle.example.edu"), eq(12L), any(), any(Pageable.class)))
+                eq(EMAIL), eq("moodle.example.edu"), eq(12L), eq(21L), any(), any(Pageable.class)))
                 .thenReturn(List.of(chunk));
         GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
         generated.setAnswer("An array stores items.");
@@ -145,7 +147,27 @@ class MoodleUnitStudyServiceTest {
         assertEquals("An array stores items.", response.getAnswer());
         assertEquals("week1.pdf", response.getCitations().get(0).fileName());
         verify(syllabusChunkRepository).findNearestMoodleReferenceForOwner(
-                eq(EMAIL), eq("moodle.example.edu"), eq(12L), any(), any(Pageable.class));
+                eq(EMAIL), eq("moodle.example.edu"), eq(12L), eq(21L), any(), any(Pageable.class));
         verify(syllabusChunkRepository, never()).findNearestAcrossDocumentsForOwner(any(), any(), any());
+    }
+
+    @Test
+    void unitWorkspaceReturnsListedHeadingsWithoutNotes() {
+        String syllabus = """
+                Unit 1: Introduction
+                arrays
+                loops
+                Unit 2: Collections
+                lists
+                """;
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, syllabus));
+        when(moodleUnitFileService.list(21L)).thenReturn(List.of());
+
+        var workspace = service.unitWorkspace(21L);
+
+        assertEquals("Introduction", workspace.unitName());
+        assertEquals(List.of("arrays", "loops"), workspace.listedTopics());
+        verify(noteGenerator, never()).generate(any(), any(), anyList());
     }
 }
