@@ -32,7 +32,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 
 | Package | Responsibility | Main classes |
 |---|---|---|
-| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController`, `StudyPlanController` |
+| `controller` | Defines REST routes and validates request bodies and multipart uploads | `AuthController`, `TopicController`, `NoteController`, `QuizController`, `FlashcardController`, `SyllabusController`, `StudyPlanController`, `MoodleController` |
 | `service` | Authentication, authorization, topic/note/quiz/flashcard logic, PDF extraction/suggestions, RAG, owner-scoped study context, AI draft checks, planner extraction, and plan persistence | `AuthService`, `TopicService`, `NoteService`, `QuizService`, `QuizGenerationService`, `FlashcardService`, `FlashcardGenerationService`, syllabus services, `StudyContextService`, `StudyPlanDraftService`, `StudyPlanTextService`, `TimetableImageValidator`, `StudyPlanService`, `JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService` |
 | `repository` | JPA database access, including owner-scoped nearest-vector search and study plan lookups | `AppUserRepository`, `TopicRepository`, `NoteRepository`, quiz repositories, `FlashcardRepository`, `FlashcardReviewRepository`, syllabus repositories, `StudyPlanRepository` |
 | `entity` | JPA table mappings | `AppUser`, `Topic`, `Note`, `NoteSource`, `Quiz`, `QuizQuestion`, `QuizAttempt`, `QuizAttemptAnswer`, `QuizSource`, `Flashcard`, `FlashcardReview`, `FlashcardReviewRating`, syllabus entities, `StudyPlan`, `StudyPlanSession` |
@@ -49,7 +49,8 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/register/page.tsx` | Registration form and success/error state |
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
-| `frontend/app/moodle/page.tsx` | Read-only Moodle connection, course choice, chosen-course import, automatic unit-note display, and unit chat |
+| `frontend/app/moodle/page.tsx` | Read-only Moodle connection, course choice, and chosen-course import; a finished import opens the study workspace |
+| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload, and floating quiz and flashcard actions. The three-column layout styles load with this page |
 | `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
 | `frontend/components/StudyPlanClient.tsx` | Typed or image planner extraction, extracted-detail correction, exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
@@ -200,7 +201,10 @@ on-screen error. A single file that fails to import is also omitted from the
 Moodle screen. A failure that stops the whole course import is still shown.
 Automatic unit-note generation runs only when the course has
 at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
-remains available. Download URL validation keeps the raw encoded path so names
+remains available. `GET /api/moodle/units/{topicId}` returns that unit's listed
+headings and any PDF uploaded for the unit. `POST /api/moodle/units/{topicId}/files`
+saves an owned PDF as unit reference material. Unit chat retrieves course
+reference files plus PDFs uploaded for the selected unit. Download URL validation keeps the raw encoded path so names
 such as `Java Practical Notes.pdf` stay downloadable. A repeated Moodle filename
 in one course is imported and listed once. There is no separate file picker.
 

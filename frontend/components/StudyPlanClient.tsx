@@ -274,7 +274,7 @@ export function StudyPlanClient() {
     <div className="app-shell">
       <DashboardHeader />
       <main className="page study-plan-page">
-        <Link className="back-link" href="/topics">← Back to subjects</Link>
+        <Link className="back-link" href="/study">← Back to study workspace</Link>
         <section className="hero study-plan-hero">
           <div>
             <p className="eyebrow">Study coach</p>

@@ -17,7 +17,7 @@ public interface MoodleCourseRepository extends JpaRepository<MoodleCourse, Long
             String siteHost,
             long moodleCourseId);
 
-    @EntityGraph(attributePaths = {"sections", "sections.modules"})
+    @EntityGraph(attributePaths = "sections")
     @Query("""
             select course
             from MoodleCourse course
@@ -30,6 +30,6 @@ public interface MoodleCourseRepository extends JpaRepository<MoodleCourse, Long
             @Param("siteHost") String siteHost,
             @Param("moodleCourseId") long moodleCourseId);
 
-    @EntityGraph(attributePaths = {"sections", "sections.modules"})
+    @EntityGraph(attributePaths = "sections")
     List<MoodleCourse> findByUserEmailOrderBySubjectNameAsc(String email);
 }

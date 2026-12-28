@@ -12,6 +12,7 @@ import com.saksham.Aistudyplatform.ai.NoteGenerator;
 import com.saksham.Aistudyplatform.ai.SyllabusAnswerGenerator;
 import com.saksham.Aistudyplatform.dto.GeneratedNotePayload;
 import com.saksham.Aistudyplatform.dto.GeneratedSyllabusAnswer;
+import com.saksham.Aistudyplatform.dto.MoodleUnitWorkspaceResponse;
 import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
@@ -33,6 +34,7 @@ public class MoodleUnitStudyService {
     private final GeminiEmbeddingClient geminiEmbeddingClient;
     private final SyllabusChunkRepository syllabusChunkRepository;
     private final SyllabusAnswerGenerator syllabusAnswerGenerator;
+    private final MoodleUnitFileService moodleUnitFileService;
 
     public MoodleUnitStudyService(
             MoodleUnitStudyContextStore contextStore,
@@ -41,7 +43,8 @@ public class MoodleUnitStudyService {
             SyllabusEmbeddingService syllabusEmbeddingService,
             GeminiEmbeddingClient geminiEmbeddingClient,
             SyllabusChunkRepository syllabusChunkRepository,
-            SyllabusAnswerGenerator syllabusAnswerGenerator) {
+            SyllabusAnswerGenerator syllabusAnswerGenerator,
+            MoodleUnitFileService moodleUnitFileService) {
         this.contextStore = contextStore;
         this.noteGenerator = noteGenerator;
         this.noteService = noteService;
@@ -49,6 +52,19 @@ public class MoodleUnitStudyService {
         this.geminiEmbeddingClient = geminiEmbeddingClient;
         this.syllabusChunkRepository = syllabusChunkRepository;
         this.syllabusAnswerGenerator = syllabusAnswerGenerator;
+        this.moodleUnitFileService = moodleUnitFileService;
+    }
+
+    public MoodleUnitWorkspaceResponse unitWorkspace(long topicId) {
+        MoodleUnitStudyContext context = contextStore.loadOwnedUnit(topicId);
+        List<String> listedTopics = SyllabusListedTopicExtractor.listedTopics(
+                context.unitName(), context.syllabusText());
+        return new MoodleUnitWorkspaceResponse(
+                context.topicId(),
+                context.subject(),
+                context.unitName(),
+                listedTopics,
+                moodleUnitFileService.list(topicId));
     }
 
     public NoteResponse generateUnitNote(long topicId) {
@@ -72,7 +88,7 @@ public class MoodleUnitStudyService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String question = request.getQuestion().trim();
         if (!syllabusEmbeddingService.prepareMoodleReferenceDocuments(
-                context.siteHost(), context.moodleCourseId())) {
+                context.siteHost(), context.moodleCourseId(), topicId)) {
             return new SyllabusChatResponse(
                     "No reference material was found for this course.", List.of());
         }
@@ -84,6 +100,7 @@ public class MoodleUnitStudyService {
                 email,
                 context.siteHost(),
                 context.moodleCourseId(),
+                topicId,
                 queryEmbeddings.get(0),
                 PageRequest.of(0, RETRIEVAL_LIMIT));
         if (evidence.isEmpty()) {

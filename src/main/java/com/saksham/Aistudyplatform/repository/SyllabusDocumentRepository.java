@@ -30,4 +30,12 @@ public interface SyllabusDocumentRepository extends JpaRepository<SyllabusDocume
             String sourceType,
             String moodleSiteHost,
             Long moodleCourseId);
+
+    Optional<SyllabusDocument> findByUserEmailAndSourceTypeAndMoodleTopicIdAndFileName(
+            String email,
+            String sourceType,
+            Long moodleTopicId,
+            String fileName);
+
+    List<SyllabusDocument> findByUserEmailAndMoodleTopicIdOrderByFileNameAsc(String email, Long moodleTopicId);
 }
