@@ -241,6 +241,45 @@ class MoodleFileImportServiceTest {
     }
 
     @Test
+    void continuesImportWithoutReportingAFailedFile() throws Exception {
+        when(moodleClient.downloadFile(
+                eq("https://moodle.example.edu"),
+                eq("token-value"),
+                eq("https://moodle.example.edu/webservice/pluginfile.php/8/Practical%20no%208.pdf")))
+                .thenThrow(new RuntimeException("download failed"));
+        when(moodleClient.downloadFile(
+                eq("https://moodle.example.edu"),
+                eq("token-value"),
+                eq("https://moodle.example.edu/webservice/pluginfile.php/9/notes.docx")))
+                .thenReturn(zipDocx("Lecture notes"));
+        when(moodleFileStore.saveExtractedFile(
+                eq("moodle.example.edu"), eq(12L), eq(9L), eq("notes.docx"), any(), anyLong(), eq("REFERENCE"), any()))
+                .thenReturn(new MoodleImportedFileResponse(5L, "notes.docx", "REFERENCE", 1, 20));
+
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Problem-Solving Using OOP(Java)",
+                List.of(section(
+                        fileModule(
+                                8,
+                                "Practical 8",
+                                "Practical no 8.pdf",
+                                "https://moodle.example.edu/webservice/pluginfile.php/8/Practical%20no%208.pdf"),
+                        fileModule(
+                                9,
+                                "Week 1 notes",
+                                "notes.docx",
+                                "https://moodle.example.edu/webservice/pluginfile.php/9/notes.docx"))),
+                true);
+
+        assertEquals(List.of("notes.docx"), result.files().stream().map(MoodleImportedFileResponse::fileName).toList());
+        assertEquals(List.of(), result.skipped());
+    }
+
+    @Test
     void reportsWhenFileDownloadsAreDisabled() {
         MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
                 "https://moodle.example.edu",

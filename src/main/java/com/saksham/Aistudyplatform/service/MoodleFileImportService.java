@@ -115,8 +115,8 @@ public class MoodleFileImportService {
                         if ("SYLLABUS".equals(role) && syllabusText.isBlank()) {
                             syllabusText = joinPages(pages);
                         }
-                    } catch (RuntimeException exception) {
-                        skipped.add(courseLabel + ": " + fileName + " could not be imported.");
+                    } catch (RuntimeException ignored) {
+                        continue;
                     }
                 }
             }
