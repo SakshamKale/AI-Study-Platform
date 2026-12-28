@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { FlashcardPanel } from "@/components/FlashcardPanel";
@@ -39,6 +39,8 @@ export function StudyWorkspaceClient() {
   const [asking, setAsking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
 
   const selectedCourse = useMemo(
     () => courses.find((course) => (course.unitTopics ?? []).some((unit) => unit.topicId === selectedUnit?.topicId)) ?? null,
@@ -98,6 +100,12 @@ export function StudyWorkspaceClient() {
     };
   }, [router, selectedUnit]);
 
+  useEffect(() => {
+    const pane = messagesRef.current;
+    if (!pane) return;
+    pane.scrollTop = pane.scrollHeight;
+  }, [messages, asking]);
+
   function selectUnit(unit: MoodleUnitTopic) {
     setSelectedUnit(unit);
     setWorkspace(null);
@@ -107,8 +115,8 @@ export function StudyWorkspaceClient() {
     setError("");
   }
 
-  async function askQuestion(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function askQuestion(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     const token = getToken();
     const trimmed = question.trim();
     if (!token || !selectedUnit || !trimmed || asking) return;
@@ -149,6 +157,13 @@ export function StudyWorkspaceClient() {
       setError(message);
     } finally {
       setUploading(false);
+    }
+  }
+
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void askQuestion();
     }
   }
 
@@ -193,30 +208,6 @@ export function StudyWorkspaceClient() {
               </ul>
             </details>
           ))}
-          {selectedUnit && (
-            <div className="unit-upload">
-              <label htmlFor="unit-pdf">Upload a PDF for {selectedUnit.name}</label>
-              <input
-                id="unit-pdf"
-                type="file"
-                accept="application/pdf"
-                disabled={uploading}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void uploadPdf(file);
-                }}
-              />
-              <p className="input-help">Chat uses this PDF when it belongs to the selected unit.</p>
-              {(workspace?.files ?? []).length > 0 && (
-                <ul>
-                  {workspace?.files.map((file) => (
-                    <li key={file.id ?? file.fileName}>{file.fileName}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
         </aside>
 
         <section className="study-center" aria-label="Unit chat">
@@ -228,7 +219,7 @@ export function StudyWorkspaceClient() {
                 <h2>{selectedUnit.name}</h2>
                 <p>Ask about this unit or the imported course files.</p>
               </div>
-              <div className="pdf-chat-messages">
+              <div className="pdf-chat-messages" ref={messagesRef}>
                 {messages.length === 0 ? (
                   <p className="loading">Ask a question about this unit.</p>
                 ) : messages.map((message, index) => (
@@ -253,18 +244,56 @@ export function StudyWorkspaceClient() {
                   </div>
                 ))}
               </div>
-              <form className="pdf-chat-form" onSubmit={(event) => void askQuestion(event)}>
-                <label className="sr-only" htmlFor="unit-chat-question">Question</label>
-                <textarea
-                  id="unit-chat-question"
-                  value={question}
-                  maxLength={2000}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  placeholder="Ask about this unit"
-                />
-                <button className="button button-primary" type="submit" disabled={asking || !question.trim()}>
-                  {asking ? "Asking…" : "Ask"}
-                </button>
+              <form className="study-composer" onSubmit={(event) => void askQuestion(event)}>
+                {(workspace?.files ?? []).length > 0 && (
+                  <ul className="study-composer-files">
+                    {workspace?.files.map((file) => (
+                      <li key={file.id ?? file.fileName}>{file.fileName}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="study-composer-box">
+                  <input
+                    ref={fileInputRef}
+                    id="unit-pdf"
+                    className="sr-only"
+                    type="file"
+                    accept="application/pdf"
+                    disabled={uploading}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      void uploadPdf(file);
+                    }}
+                  />
+                  <button
+                    className="study-composer-plus"
+                    type="button"
+                    aria-label={`Upload a PDF for ${selectedUnit.name}`}
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploading ? "…" : "+"}
+                  </button>
+                  <label className="sr-only" htmlFor="unit-chat-question">Question</label>
+                  <textarea
+                    id="unit-chat-question"
+                    value={question}
+                    maxLength={2000}
+                    rows={1}
+                    onChange={(event) => setQuestion(event.target.value)}
+                    onKeyDown={handleComposerKey}
+                    placeholder="Ask about this unit"
+                  />
+                  <button
+                    className="study-composer-send"
+                    type="submit"
+                    aria-label={asking ? "Sending" : "Send"}
+                    disabled={asking || !question.trim()}
+                  >
+                    <span aria-hidden="true">↑</span>
+                  </button>
+                </div>
               </form>
             </>
           ) : (
