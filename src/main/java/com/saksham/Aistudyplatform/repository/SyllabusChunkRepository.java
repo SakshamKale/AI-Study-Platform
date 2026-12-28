@@ -60,6 +60,19 @@ public interface SyllabusChunkRepository extends JpaRepository<SyllabusChunk, Lo
               and chunk.document.moodleCourseId = :moodleCourseId
               and (chunk.document.moodleTopicId is null or chunk.document.moodleTopicId = :topicId)
               and chunk.embedding is not null
+              and (
+                    chunk.document.moodleTopicId is not null
+                    or (
+                      lower(chunk.document.fileName) not like '%defaulter%'
+                      and lower(chunk.document.fileName) not like '%detention%'
+                      and lower(chunk.document.fileName) not like '%detetion%'
+                      and lower(chunk.document.fileName) not like '%attendance%'
+                      and lower(chunk.document.fileName) not like '%marks%'
+                      and lower(chunk.document.fileName) not like '%marksheet%'
+                      and lower(chunk.document.fileName) not like '%name list%'
+                      and lower(chunk.document.fileName) not like '%student list%'
+                    )
+                  )
             order by cosine_distance(chunk.embedding, :queryEmbedding)
             """)
     List<SyllabusChunk> findNearestMoodleReferenceForOwner(

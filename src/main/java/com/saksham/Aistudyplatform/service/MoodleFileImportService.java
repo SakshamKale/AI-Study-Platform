@@ -17,6 +17,7 @@ import com.saksham.Aistudyplatform.moodle.MoodleClient;
 import com.saksham.Aistudyplatform.moodle.MoodleFileSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleModuleSummary;
 import com.saksham.Aistudyplatform.moodle.MoodleSectionSummary;
+import com.saksham.Aistudyplatform.moodle.StudyMaterialClassifier;
 import com.saksham.Aistudyplatform.moodle.SyllabusUnitExtractor;
 
 @Service
@@ -101,6 +102,10 @@ public class MoodleFileImportService {
                                 ? htmlPages(bytes)
                                 : extract(fileName, extension, bytes);
                         String role = syllabusModule || syllabusRole(module.name(), fileName) ? "SYLLABUS" : "REFERENCE";
+                        if ("REFERENCE".equals(role)
+                                && StudyMaterialClassifier.isNonStudyMaterial(fileName, joinPages(pages))) {
+                            continue;
+                        }
                         imported.add(moodleFileStore.saveExtractedFile(
                                 siteHost,
                                 moodleCourseId,

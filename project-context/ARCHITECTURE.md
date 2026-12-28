@@ -50,7 +50,7 @@ HTTP request -> Controller -> Service -> Repository -> PostgreSQL
 | `frontend/app/topics/page.tsx` | Grouped Subjects directory (derived from `GET /api/topics`) and temporary draft subject launcher |
 | `frontend/app/chat/page.tsx` | Temporary chat UI that searches all PDFs saved by the authenticated user and shows source file/page citations |
 | `frontend/app/moodle/page.tsx` | Read-only Moodle connection, course choice, and chosen-course import; a finished import opens the study workspace |
-| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload from the chat composer, and floating quiz and flashcard actions. The three-column layout styles load with this page. Unit headings are rejoined from wrapped syllabus lines before they are shown |
+| `frontend/app/study/page.tsx` | Study workspace with imported courses, unit chat, unit headings, unit PDF upload from the chat composer, confirmed delete for a chat and a subject, and floating quiz and flashcard actions. The three-column layout styles load with this page. Unit headings are rejoined from wrapped syllabus lines before they are shown |
 | `frontend/app/study-plan/page.tsx` | Route wrapper for the signed-in learner's study planning workspace |
 | `frontend/components/StudyPlanClient.tsx` | Typed or image planner extraction, extracted-detail correction, exam/weekly-availability form, unsaved draft review and editing, explicit save, saved plan list, and delete action |
 | `frontend/app/subjects/page.tsx` | Suspense boundary route for the selected Subject detail workspace |
@@ -203,8 +203,12 @@ Automatic unit-note generation runs only when the course has
 at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
 remains available. `GET /api/moodle/units/{topicId}` returns that unit's listed
 headings and any PDF uploaded for the unit. `POST /api/moodle/units/{topicId}/files`
-saves an owned PDF as unit reference material. Unit chat retrieves course
-reference files plus PDFs uploaded for the selected unit. Download URL validation keeps the raw encoded path so names
+saves an owned PDF as unit reference material. Unit chat uses the syllabus plus
+study-note chunks from that course and PDFs uploaded for the selected unit.
+Defaulter lists, attendance or name lists, marks sheets, and other non-study
+files are excluded from chat and note generation. Asking the unit chat to
+create notes saves a note for that unit. `DELETE /api/moodle/courses/{courseId}`
+deletes an owned imported subject. Download URL validation keeps the raw encoded path so names
 such as `Java Practical Notes.pdf` stay downloadable. A repeated Moodle filename
 in one course is imported and listed once. There is no separate file picker.
 
@@ -215,7 +219,8 @@ job ends. A course becomes a subject string on `Topic`. Syllabus headings become
 topics under that subject. Syllabus files and syllabus pages provide unit
 context. Other supported PDF and Office files are extracted and chunked as
 reference material for course-scoped chat. Embeddings stay on the existing
-first-chat path. Unit notes use the unit name and syllabus topics. Typed planner
+first-chat path. Unit notes use the unit name, syllabus topics, and study
+content. Non-study files are left out of that content. Typed planner
 text and one timetable image produce the existing unsaved draft, which the
 learner saves explicitly. Voice input is deferred.
 

@@ -18,6 +18,9 @@ public interface MoodleCourseRepository extends JpaRepository<MoodleCourse, Long
             long moodleCourseId);
 
     @EntityGraph(attributePaths = "sections")
+    Optional<MoodleCourse> findByIdAndUserEmail(Long id, String email);
+
+    @EntityGraph(attributePaths = "sections")
     @Query("""
             select course
             from MoodleCourse course

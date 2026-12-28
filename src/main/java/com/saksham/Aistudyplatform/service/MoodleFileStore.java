@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.saksham.Aistudyplatform.dto.MoodleImportedFileResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusPageResponse;
+import com.saksham.Aistudyplatform.moodle.StudyMaterialClassifier;
 import com.saksham.Aistudyplatform.entity.AppUser;
 import com.saksham.Aistudyplatform.entity.SyllabusChunk;
 import com.saksham.Aistudyplatform.entity.SyllabusDocument;
@@ -95,6 +96,14 @@ public class MoodleFileStore {
         for (SyllabusDocument document : syllabusDocumentRepository
                 .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
                         currentEmail(), "MOODLE", siteHost, moodleCourseId)) {
+            if ("IGNORED".equals(document.getFileRole())) {
+                continue;
+            }
+            if ("REFERENCE".equals(document.getFileRole())
+                    && !StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())
+                    && StudyMaterialClassifier.isNonStudyMaterial(document.getFileName(), documentText(document))) {
+                continue;
+            }
             unique.putIfAbsent(document.getFileName(), new MoodleImportedFileResponse(
                     document.getId(),
                     document.getFileName(),
@@ -103,6 +112,22 @@ public class MoodleFileStore {
                     document.getCharacterCount()));
         }
         return List.copyOf(unique.values());
+    }
+
+    private String documentText(SyllabusDocument document) {
+        if (document.getPages() == null || document.getPages().isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        document.getPages().forEach(page -> {
+            if (page.getText() != null && !page.getText().isBlank()) {
+                if (!text.isEmpty()) {
+                    text.append('\n');
+                }
+                text.append(page.getText());
+            }
+        });
+        return text.toString();
     }
 
     private String currentEmail() {

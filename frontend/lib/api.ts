@@ -294,6 +294,8 @@ export const getMoodleImportJob = (token: string, jobId: number) =>
   request<MoodleImportJob>(`/moodle/imports/${jobId}`, { headers: authHeaders(token) });
 export const getMoodleCourses = (token: string) =>
   request<MoodleCourse[]>("/moodle/courses", { headers: authHeaders(token) });
+export const deleteMoodleCourse = (token: string, courseId: number) =>
+  request<void>(`/moodle/courses/${courseId}`, { method: "DELETE", headers: authHeaders(token) });
 export const generateMoodleUnitNote = (token: string, topicId: number) =>
   request<Note>(`/moodle/units/${topicId}/notes`, { method: "POST", headers: authHeaders(token) });
 export const chatWithMoodleUnit = (token: string, topicId: number, question: string) =>

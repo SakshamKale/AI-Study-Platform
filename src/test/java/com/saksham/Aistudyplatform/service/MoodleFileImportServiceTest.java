@@ -280,6 +280,33 @@ class MoodleFileImportServiceTest {
     }
 
     @Test
+    void skipsDefaulterListsWithoutReportingAnError() throws Exception {
+        byte[] notes = zipDocx("Lecture notes");
+        byte[] defaulters = zipDocx("Computer Graphics Defaulter List Division A");
+        when(moodleClient.downloadFile(eq("https://moodle.example.edu"), eq("token-value"), any()))
+                .thenReturn(notes, defaulters);
+        when(moodleFileStore.saveExtractedFile(
+                eq("moodle.example.edu"), eq(12L), eq(9L), eq("notes.docx"), any(), anyLong(), eq("REFERENCE"), any()))
+                .thenReturn(new MoodleImportedFileResponse(5L, "notes.docx", "REFERENCE", 1, 20));
+
+        MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
+                "https://moodle.example.edu",
+                "token-value",
+                "moodle.example.edu",
+                12,
+                "Computer Graphics",
+                List.of(section(
+                        fileModule(9, "Week 1 notes", "notes.docx", "https://moodle.example.edu/webservice/pluginfile.php/9/notes.docx"),
+                        fileModule(10, "Defaulter List", "CG_Div_A.docx", "https://moodle.example.edu/webservice/pluginfile.php/10/CG_Div_A.docx"))),
+                true);
+
+        assertEquals(List.of("notes.docx"), result.files().stream().map(MoodleImportedFileResponse::fileName).toList());
+        assertEquals(List.of(), result.skipped());
+        verify(moodleFileStore, never()).saveExtractedFile(
+                eq("moodle.example.edu"), eq(12L), eq(10L), eq("CG_Div_A.docx"), any(), anyLong(), any(), any());
+    }
+
+    @Test
     void reportsWhenFileDownloadsAreDisabled() {
         MoodleFileImportService.MoodleFileImportResult result = service.importFiles(
                 "https://moodle.example.edu",

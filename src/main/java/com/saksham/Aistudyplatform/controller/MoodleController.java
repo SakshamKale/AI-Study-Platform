@@ -3,6 +3,7 @@ package com.saksham.Aistudyplatform.controller;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,7 @@ import com.saksham.Aistudyplatform.dto.NoteResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.service.MoodleConnectionService;
+import com.saksham.Aistudyplatform.service.MoodleCourseDeleteService;
 import com.saksham.Aistudyplatform.service.MoodleCourseImportService;
 import com.saksham.Aistudyplatform.service.MoodleImportJobService;
 import com.saksham.Aistudyplatform.service.MoodleUnitFileService;
@@ -43,18 +45,21 @@ public class MoodleController {
     private final MoodleImportJobService moodleImportJobService;
     private final MoodleUnitStudyService moodleUnitStudyService;
     private final MoodleUnitFileService moodleUnitFileService;
+    private final MoodleCourseDeleteService moodleCourseDeleteService;
 
     public MoodleController(
             MoodleConnectionService moodleConnectionService,
             MoodleCourseImportService moodleCourseImportService,
             MoodleImportJobService moodleImportJobService,
             MoodleUnitStudyService moodleUnitStudyService,
-            MoodleUnitFileService moodleUnitFileService) {
+            MoodleUnitFileService moodleUnitFileService,
+            MoodleCourseDeleteService moodleCourseDeleteService) {
         this.moodleConnectionService = moodleConnectionService;
         this.moodleCourseImportService = moodleCourseImportService;
         this.moodleImportJobService = moodleImportJobService;
         this.moodleUnitStudyService = moodleUnitStudyService;
         this.moodleUnitFileService = moodleUnitFileService;
+        this.moodleCourseDeleteService = moodleCourseDeleteService;
     }
 
     @PostMapping("/connection-check")
@@ -90,6 +95,12 @@ public class MoodleController {
     @GetMapping("/courses")
     public List<MoodleCourseResponse> listCourses() {
         return moodleCourseImportService.listCourses();
+    }
+
+    @DeleteMapping("/courses/{courseId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCourse(@PathVariable long courseId) {
+        moodleCourseDeleteService.deleteOwnedCourse(courseId);
     }
 
     @GetMapping("/units/{topicId}")

@@ -1,6 +1,8 @@
 package com.saksham.Aistudyplatform.service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,14 +20,19 @@ import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.dto.SyllabusChatResponse;
 import com.saksham.Aistudyplatform.dto.SyllabusCitation;
 import com.saksham.Aistudyplatform.entity.SyllabusChunk;
+import com.saksham.Aistudyplatform.entity.SyllabusDocument;
+import com.saksham.Aistudyplatform.entity.SyllabusPage;
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
+import com.saksham.Aistudyplatform.moodle.StudyMaterialClassifier;
 import com.saksham.Aistudyplatform.moodle.SyllabusListedTopicExtractor;
 import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
+import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
 
 @Service
 public class MoodleUnitStudyService {
 
     private static final int RETRIEVAL_LIMIT = 5;
+    private static final int STUDY_CONTENT_LIMIT = 12000;
 
     private final MoodleUnitStudyContextStore contextStore;
     private final NoteGenerator noteGenerator;
@@ -35,6 +42,7 @@ public class MoodleUnitStudyService {
     private final SyllabusChunkRepository syllabusChunkRepository;
     private final SyllabusAnswerGenerator syllabusAnswerGenerator;
     private final MoodleUnitFileService moodleUnitFileService;
+    private final SyllabusDocumentRepository syllabusDocumentRepository;
 
     public MoodleUnitStudyService(
             MoodleUnitStudyContextStore contextStore,
@@ -44,7 +52,8 @@ public class MoodleUnitStudyService {
             GeminiEmbeddingClient geminiEmbeddingClient,
             SyllabusChunkRepository syllabusChunkRepository,
             SyllabusAnswerGenerator syllabusAnswerGenerator,
-            MoodleUnitFileService moodleUnitFileService) {
+            MoodleUnitFileService moodleUnitFileService,
+            SyllabusDocumentRepository syllabusDocumentRepository) {
         this.contextStore = contextStore;
         this.noteGenerator = noteGenerator;
         this.noteService = noteService;
@@ -53,6 +62,7 @@ public class MoodleUnitStudyService {
         this.syllabusChunkRepository = syllabusChunkRepository;
         this.syllabusAnswerGenerator = syllabusAnswerGenerator;
         this.moodleUnitFileService = moodleUnitFileService;
+        this.syllabusDocumentRepository = syllabusDocumentRepository;
     }
 
     public MoodleUnitWorkspaceResponse unitWorkspace(long topicId) {
@@ -69,10 +79,14 @@ public class MoodleUnitStudyService {
 
     public NoteResponse generateUnitNote(long topicId) {
         MoodleUnitStudyContext context = contextStore.loadOwnedUnit(topicId);
+        syllabusEmbeddingService.ignoreNonStudyMoodleReferences(context.siteHost(), context.moodleCourseId());
         List<String> listedTopics = SyllabusListedTopicExtractor.listedTopics(
                 context.unitName(), context.syllabusText());
         GeneratedNotePayload payload = noteGenerator.generate(
-                context.subject(), context.unitName(), listedTopics);
+                context.subject(),
+                context.unitName(),
+                listedTopics,
+                studyContent(context));
         return noteService.saveGeneratedNote(topicId, payload);
     }
 
@@ -85,28 +99,35 @@ public class MoodleUnitStudyService {
 
     public SyllabusChatResponse askUnitQuestion(long topicId, SyllabusChatRequest request) {
         MoodleUnitStudyContext context = contextStore.loadOwnedUnit(topicId);
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String question = request.getQuestion().trim();
-        if (!syllabusEmbeddingService.prepareMoodleReferenceDocuments(
-                context.siteHost(), context.moodleCourseId(), topicId)) {
+        if (asksToCreateNotes(question)) {
+            NoteResponse note = generateUnitNote(topicId);
             return new SyllabusChatResponse(
-                    "No reference material was found for this course.", List.of());
+                    "Saved notes for " + context.unitName() + ": " + note.getTitle() + ". " + note.getSummary(),
+                    List.of());
         }
-        List<float[]> queryEmbeddings = geminiEmbeddingClient.embed(List.of(question));
-        if (queryEmbeddings.size() != 1) {
-            throw new AiGenerationException("AI service returned an incomplete query embedding");
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        boolean hasStudyReferences = syllabusEmbeddingService.prepareMoodleReferenceDocuments(
+                context.siteHost(), context.moodleCourseId(), topicId);
+        List<SyllabusChunk> evidence = new ArrayList<>(syllabusEvidence(context));
+        if (hasStudyReferences) {
+            List<float[]> queryEmbeddings = geminiEmbeddingClient.embed(List.of(question));
+            if (queryEmbeddings.size() != 1) {
+                throw new AiGenerationException("AI service returned an incomplete query embedding");
+            }
+            evidence.addAll(syllabusChunkRepository.findNearestMoodleReferenceForOwner(
+                    email,
+                    context.siteHost(),
+                    context.moodleCourseId(),
+                    topicId,
+                    queryEmbeddings.get(0),
+                    PageRequest.of(0, RETRIEVAL_LIMIT)).stream()
+                    .filter(this::isStudyChunk)
+                    .toList());
         }
-        List<SyllabusChunk> evidence = syllabusChunkRepository.findNearestMoodleReferenceForOwner(
-                email,
-                context.siteHost(),
-                context.moodleCourseId(),
-                topicId,
-                queryEmbeddings.get(0),
-                PageRequest.of(0, RETRIEVAL_LIMIT));
         if (evidence.isEmpty()) {
             return new SyllabusChatResponse(
-                    "I couldn't find relevant information in this course's reference material to answer that question.",
-                    List.of());
+                    "No syllabus or study material was found for this unit.", List.of());
         }
         GeneratedSyllabusAnswer generated = syllabusAnswerGenerator.answer(question, evidence);
         List<SyllabusCitation> citations = generated.getCitedChunkIds().stream()
@@ -120,7 +141,101 @@ public class MoodleUnitStudyService {
                 .toList();
         String answer = StringUtils.hasText(generated.getAnswer())
                 ? generated.getAnswer().trim()
-                : "I couldn't find enough information in this course's reference material to answer that question.";
+                : "I couldn't find enough information in this unit's syllabus or study material to answer that question.";
         return new SyllabusChatResponse(answer, citations);
+    }
+
+    static boolean asksToCreateNotes(String question) {
+        if (question == null) {
+            return false;
+        }
+        String normalized = question.toLowerCase(Locale.ROOT);
+        return normalized.matches(".*\\b(create|generate|make|write|prepare|save)\\b.*\\bnotes?\\b.*")
+                || normalized.matches(".*\\bnotes?\\b.*\\b(create|generate|make|write|prepare|save)\\b.*");
+    }
+
+    private boolean isStudyChunk(SyllabusChunk chunk) {
+        SyllabusDocument document = chunk.getDocument();
+        if (document == null) {
+            return false;
+        }
+        if (StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())) {
+            return true;
+        }
+        return StudyMaterialClassifier.isStudyMaterial(document.getFileName(), chunk.getText());
+    }
+
+    private List<SyllabusChunk> syllabusEvidence(MoodleUnitStudyContext context) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        List<SyllabusChunk> evidence = new ArrayList<>();
+        long syntheticId = -1;
+        for (SyllabusDocument document : courseDocuments(email, context)) {
+            if (!"SYLLABUS".equals(document.getFileRole()) || document.getPages() == null) {
+                continue;
+            }
+            for (SyllabusPage page : document.getPages()) {
+                if (page.getText() == null || page.getText().isBlank()) {
+                    continue;
+                }
+                SyllabusChunk chunk = new SyllabusChunk();
+                chunk.setId(syntheticId--);
+                chunk.setDocument(document);
+                chunk.setPageNumber(page.getPageNumber());
+                chunk.setText(page.getText().length() <= STUDY_CONTENT_LIMIT
+                        ? page.getText()
+                        : page.getText().substring(0, STUDY_CONTENT_LIMIT));
+                evidence.add(chunk);
+            }
+        }
+        return evidence;
+    }
+
+    private String studyContent(MoodleUnitStudyContext context) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        StringBuilder text = new StringBuilder();
+        append(text, context.syllabusText());
+        for (SyllabusDocument document : courseDocuments(email, context)) {
+            if (!"REFERENCE".equals(document.getFileRole())) {
+                continue;
+            }
+            if (document.getMoodleTopicId() != null && document.getMoodleTopicId() != context.topicId()) {
+                continue;
+            }
+            String documentText = documentText(document);
+            if (!StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())
+                    && StudyMaterialClassifier.isNonStudyMaterial(document.getFileName(), documentText)) {
+                continue;
+            }
+            append(text, document.getFileName() + "\n" + documentText);
+        }
+        return text.toString();
+    }
+
+    private List<SyllabusDocument> courseDocuments(String email, MoodleUnitStudyContext context) {
+        return syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        email, "MOODLE", context.siteHost(), context.moodleCourseId());
+    }
+
+    private String documentText(SyllabusDocument document) {
+        if (document.getPages() == null) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        for (SyllabusPage page : document.getPages()) {
+            append(text, page.getText());
+        }
+        return text.toString();
+    }
+
+    private void append(StringBuilder text, String value) {
+        if (value == null || value.isBlank() || text.length() >= STUDY_CONTENT_LIMIT) {
+            return;
+        }
+        if (!text.isEmpty()) {
+            text.append('\n');
+        }
+        int remaining = STUDY_CONTENT_LIMIT - text.length();
+        text.append(value.length() <= remaining ? value : value.substring(0, remaining));
     }
 }

@@ -187,4 +187,9 @@ public ResponseEntity<String> handleValidationErrors(
     public ResponseEntity<String> handleMoodleImportAlreadyRunning(MoodleImportAlreadyRunningException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
     }
+
+    @ExceptionHandler(MoodleCourseNotFoundException.class)
+    public ResponseEntity<String> handleMoodleCourseNotFound(MoodleCourseNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
 }

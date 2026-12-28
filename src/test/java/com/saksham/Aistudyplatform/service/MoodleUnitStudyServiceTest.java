@@ -1,9 +1,12 @@
 package com.saksham.Aistudyplatform.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,8 +36,10 @@ import com.saksham.Aistudyplatform.dto.SyllabusChatRequest;
 import com.saksham.Aistudyplatform.entity.NoteSource;
 import com.saksham.Aistudyplatform.entity.SyllabusChunk;
 import com.saksham.Aistudyplatform.entity.SyllabusDocument;
+import com.saksham.Aistudyplatform.entity.SyllabusPage;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
+import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
 
 @ExtendWith(MockitoExtension.class)
 class MoodleUnitStudyServiceTest {
@@ -49,6 +54,7 @@ class MoodleUnitStudyServiceTest {
     @Mock private SyllabusChunkRepository syllabusChunkRepository;
     @Mock private SyllabusAnswerGenerator syllabusAnswerGenerator;
     @Mock private MoodleUnitFileService moodleUnitFileService;
+    @Mock private SyllabusDocumentRepository syllabusDocumentRepository;
 
     private MoodleUnitStudyService service;
 
@@ -64,7 +70,8 @@ class MoodleUnitStudyServiceTest {
                 geminiEmbeddingClient,
                 syllabusChunkRepository,
                 syllabusAnswerGenerator,
-                moodleUnitFileService);
+                moodleUnitFileService,
+                syllabusDocumentRepository);
     }
 
     @AfterEach
@@ -73,7 +80,7 @@ class MoodleUnitStudyServiceTest {
     }
 
     @Test
-    void generatesANoteFromTheUnitNameAndListedTopicsOnly() {
+    void generatesANoteFromTheUnitNameListedTopicsAndStudyContent() {
         String syllabus = """
                 Unit 1: Introduction
                 arrays
@@ -84,8 +91,16 @@ class MoodleUnitStudyServiceTest {
                 """;
         when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
                 21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, syllabus));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of(
+                        document("REFERENCE", "week1.pdf", null, "Arrays store items in order."),
+                        document("REFERENCE", "Defaulter List.pdf", null, "UNIQUE_DEFAULTER_TOKEN student names"),
+                        document("SYLLABUS", "syllabus.pdf", null, "Unit 1: Introduction")));
         GeneratedNotePayload payload = new GeneratedNotePayload();
-        when(noteGenerator.generate(eq("Java Programming"), eq("Introduction"), anyList())).thenReturn(payload);
+        when(noteGenerator.generate(eq("Java Programming"), eq("Introduction"), anyList(), anyString()))
+                .thenReturn(payload);
         when(noteService.saveGeneratedNote(21L, payload)).thenReturn(new NoteResponse(
                 8L, 21L, "Introduction", "Summary", List.of("A"), List.of("B"), List.of("C"),
                 null, NoteSource.AI, null, null));
@@ -95,8 +110,11 @@ class MoodleUnitStudyServiceTest {
         assertEquals("Introduction", response.getTitle());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> topics = ArgumentCaptor.forClass(List.class);
-        verify(noteGenerator).generate(eq("Java Programming"), eq("Introduction"), topics.capture());
+        ArgumentCaptor<String> studyContent = ArgumentCaptor.forClass(String.class);
+        verify(noteGenerator).generate(eq("Java Programming"), eq("Introduction"), topics.capture(), studyContent.capture());
         assertEquals(List.of("arrays", "loops"), topics.getValue());
+        assertTrue(studyContent.getValue().contains("Arrays store items in order."));
+        assertFalse(studyContent.getValue().contains("UNIQUE_DEFAULTER_TOKEN"));
         verify(noteGenerator, never()).generate("Java Programming", "Introduction");
     }
 
@@ -108,7 +126,7 @@ class MoodleUnitStudyServiceTest {
 
         service.generateUnitNoteIfMissing(21L);
 
-        verify(noteGenerator, never()).generate(any(), any(), anyList());
+        verify(noteGenerator, never()).generate(any(), any(), anyList(), anyString());
         verify(contextStore, never()).loadOwnedUnit(21L);
     }
 
@@ -117,24 +135,38 @@ class MoodleUnitStudyServiceTest {
         when(contextStore.loadOwnedUnit(99L)).thenThrow(new TopicNotFoundException(99L));
 
         assertThrows(TopicNotFoundException.class, () -> service.generateUnitNote(99L));
-        verify(noteGenerator, never()).generate(any(), any(), anyList());
+        verify(noteGenerator, never()).generate(any(), any(), anyList(), anyString());
     }
 
     @Test
     void unitChatRetrievesOnlyThatCourseReferenceChunks() {
         when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
                 21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of());
         when(syllabusEmbeddingService.prepareMoodleReferenceDocuments("moodle.example.edu", 12L, 21L)).thenReturn(true);
         when(geminiEmbeddingClient.embed(List.of("What is an array?"))).thenReturn(List.of(new float[] {0.1f}));
         SyllabusDocument document = new SyllabusDocument();
         document.setFileName("week1.pdf");
+        document.setFileRole("REFERENCE");
         SyllabusChunk chunk = new SyllabusChunk();
         ReflectionTestUtils.setField(chunk, "id", 5L);
         chunk.setDocument(document);
         chunk.setPageNumber(2);
+        chunk.setText("An array stores items.");
+        SyllabusDocument defaulter = new SyllabusDocument();
+        defaulter.setFileName("CG_Div_A.pdf");
+        defaulter.setFileRole("REFERENCE");
+        SyllabusChunk defaulterChunk = new SyllabusChunk();
+        ReflectionTestUtils.setField(defaulterChunk, "id", 6L);
+        defaulterChunk.setDocument(defaulter);
+        defaulterChunk.setPageNumber(1);
+        defaulterChunk.setText("Computer Graphics Defaulter List Division A UNIQUE_DEFAULTER_TOKEN");
         when(syllabusChunkRepository.findNearestMoodleReferenceForOwner(
                 eq(EMAIL), eq("moodle.example.edu"), eq(12L), eq(21L), any(), any(Pageable.class)))
-                .thenReturn(List.of(chunk));
+                .thenReturn(List.of(chunk, defaulterChunk));
         GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
         generated.setAnswer("An array stores items.");
         generated.setCitedChunkIds(List.of(5L));
@@ -149,6 +181,32 @@ class MoodleUnitStudyServiceTest {
         verify(syllabusChunkRepository).findNearestMoodleReferenceForOwner(
                 eq(EMAIL), eq("moodle.example.edu"), eq(12L), eq(21L), any(), any(Pageable.class));
         verify(syllabusChunkRepository, never()).findNearestAcrossDocumentsForOwner(any(), any(), any());
+        verify(syllabusAnswerGenerator).answer(eq("What is an array?"), eq(List.of(chunk)));
+    }
+
+    @Test
+    void askingToCreateNotesSavesAUnitNote() {
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction\narrays"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of());
+        GeneratedNotePayload payload = new GeneratedNotePayload();
+        when(noteGenerator.generate(eq("Java Programming"), eq("Introduction"), anyList(), anyString()))
+                .thenReturn(payload);
+        when(noteService.saveGeneratedNote(21L, payload)).thenReturn(new NoteResponse(
+                8L, 21L, "Introduction notes", "Saved summary", List.of("A"), List.of("B"), List.of("C"),
+                null, NoteSource.AI, null, null));
+
+        SyllabusChatRequest request = new SyllabusChatRequest();
+        request.setQuestion("Create notes on this unit");
+        var response = service.askUnitQuestion(21L, request);
+
+        assertTrue(response.getAnswer().contains("Saved notes for Introduction"));
+        verify(noteService).saveGeneratedNote(21L, payload);
+        verify(geminiEmbeddingClient, never()).embed(anyList());
+        verify(syllabusAnswerGenerator, never()).answer(any(), anyList());
     }
 
     @Test
@@ -169,5 +227,24 @@ class MoodleUnitStudyServiceTest {
         assertEquals("Introduction", workspace.unitName());
         assertEquals(List.of("arrays", "loops"), workspace.listedTopics());
         verify(noteGenerator, never()).generate(any(), any(), anyList());
+    }
+
+    @Test
+    void createNotesIntentMatchesCommonPhrases() {
+        assertTrue(MoodleUnitStudyService.asksToCreateNotes("Create notes on this unit"));
+        assertTrue(MoodleUnitStudyService.asksToCreateNotes("Please generate notes for the selected unit"));
+        assertFalse(MoodleUnitStudyService.asksToCreateNotes("What is an array?"));
+    }
+
+    private SyllabusDocument document(String role, String fileName, Long topicId, String text) {
+        SyllabusDocument document = new SyllabusDocument();
+        document.setFileRole(role);
+        document.setFileName(fileName);
+        document.setMoodleTopicId(topicId);
+        SyllabusPage page = new SyllabusPage();
+        page.setPageNumber(1);
+        page.setText(text);
+        document.addPage(page);
+        return document;
     }
 }
