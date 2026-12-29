@@ -76,6 +76,65 @@ class GeminiSyllabusAnswerGeneratorTest {
     }
 
     @Test
+    void unitQuestionMixesSavedContextWithGeneratedAnswerAndFallsBackToGrok() {
+        TestContext context = fallbackContext();
+        SyllabusChunk evidence = chunk(4, "RAW_SYLLABUS_TOKEN arrays store items.");
+        ReflectionTestUtils.setField(evidence, "id", 10L);
+        var document = new com.saksham.Aistudyplatform.entity.SyllabusDocument();
+        document.setFileName("syllabus.pdf");
+        evidence.setDocument(document);
+        context.server.expect(requestTo(URL))
+                .andRespond(withTooManyRequests());
+        context.server.expect(requestTo(GROK_URL))
+                .andExpect(header("Authorization", "Bearer xai-safe-key"))
+                .andExpect(jsonPath("$.messages[0].content").value(
+                        org.hamcrest.Matchers.containsString("Do not answer from the retrieved or saved text alone")))
+                .andExpect(jsonPath("$.messages[0].content").value(
+                        org.hamcrest.Matchers.containsString("RAW_SYLLABUS_TOKEN")))
+                .andExpect(jsonPath("$.messages[0].content").value(
+                        org.hamcrest.Matchers.containsString("SAVED_NOTE_TOKEN")))
+                .andExpect(jsonPath("$.messages[0].content").value(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(
+                                "Answer the learner using only the PDF evidence below"))))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"content\":\"{\\\"answer\\\":\\\"A generated explanation of arrays.\\\",\\\"citedChunkIds\\\":[10]}\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        var answer = context.generator.answerUnitQuestion(
+                "What is an array?",
+                "Java Programming",
+                "Introduction",
+                "SAVED_NOTE_TOKEN arrays have indexes.",
+                List.of(evidence));
+
+        assertEquals("A generated explanation of arrays.", answer.getAnswer());
+        assertEquals(List.of(10L), answer.getCitedChunkIds());
+        context.server.verify();
+    }
+
+    @Test
+    void unitQuestionPromptTellsTheModelToGenerateNotCopyPassages() {
+        TestContext context = testContext();
+        context.server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString("Mix that context with accurate subject knowledge")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString("Never say that the PDF does not provide enough information")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(
+                                "If the evidence does not answer the question"))))
+                .andRespond(withSuccess(
+                        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"answer\\\":\\\"Inheritance lets a class reuse behaviour.\\\",\\\"citedChunkIds\\\":[]}\"}]}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        var answer = context.generator.answerUnitQuestion(
+                "Explain inheritance", "Java", "Introduction", "", List.of());
+
+        assertEquals("Inheritance lets a class reuse behaviour.", answer.getAnswer());
+        context.server.verify();
+    }
+
+    @Test
     void rejectsMalformedStructuredAnswer() {
         TestContext context = testContext();
         context.server.expect(requestTo(URL))

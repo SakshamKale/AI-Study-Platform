@@ -276,7 +276,7 @@ export function StudyWorkspaceClient() {
                 <div>
                   <p className="eyebrow">{selectedCourse?.subjectName ?? workspace?.subject}</p>
                   <h2>{selectedUnit.name}</h2>
-                  <p>Ask about this unit from the syllabus and study notes.</p>
+                  <p>Ask about this unit. Syllabus and notes are context; answers are generated.</p>
                 </div>
                 <button className="button button-secondary button-small" type="button" onClick={deleteChat}>
                   Delete chat
