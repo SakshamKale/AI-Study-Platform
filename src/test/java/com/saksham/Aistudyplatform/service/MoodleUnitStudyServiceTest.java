@@ -185,6 +185,39 @@ class MoodleUnitStudyServiceTest {
     }
 
     @Test
+    void unitChatUsesSavedSyllabusAndNotesWithoutANewEmbeddingCall() {
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of(
+                        document("SYLLABUS", "syllabus.pdf", null, "An array stores items in order."),
+                        document("REFERENCE", "week1.pdf", 21L, "Arrays have a fixed length."),
+                        document("REFERENCE", "Defaulter List.pdf", null, "UNIQUE_DEFAULTER_TOKEN student names")));
+        GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
+        generated.setAnswer("An array stores items in order.");
+        generated.setCitedChunkIds(List.of(1L));
+        when(syllabusAnswerGenerator.answer(eq("What is an array?"), anyList())).thenReturn(generated);
+
+        SyllabusChatRequest request = new SyllabusChatRequest();
+        request.setQuestion("What is an array?");
+        var response = service.askUnitQuestion(21L, request);
+
+        assertEquals("An array stores items in order.", response.getAnswer());
+        assertEquals("syllabus.pdf", response.getCitations().get(0).fileName());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SyllabusChunk>> evidence = ArgumentCaptor.forClass(List.class);
+        verify(syllabusAnswerGenerator).answer(eq("What is an array?"), evidence.capture());
+        assertTrue(evidence.getValue().stream().anyMatch(chunk -> chunk.getText().contains("Arrays have a fixed length.")));
+        assertFalse(evidence.getValue().stream().anyMatch(chunk -> chunk.getText().contains("UNIQUE_DEFAULTER_TOKEN")));
+        verify(geminiEmbeddingClient, never()).embed(anyList());
+        verify(syllabusEmbeddingService, never()).prepareMoodleReferenceDocuments(anyString(), eq(12L), eq(21L));
+        verify(syllabusChunkRepository, never()).findNearestMoodleReferenceForOwner(
+                anyString(), anyString(), eq(12L), eq(21L), any(), any(Pageable.class));
+    }
+
+    @Test
     void askingToCreateNotesSavesAUnitNote() {
         when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
                 21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction\narrays"));

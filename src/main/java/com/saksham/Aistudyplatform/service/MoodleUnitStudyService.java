@@ -107,23 +107,11 @@ public class MoodleUnitStudyService {
                     List.of());
         }
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        boolean hasStudyReferences = syllabusEmbeddingService.prepareMoodleReferenceDocuments(
-                context.siteHost(), context.moodleCourseId(), topicId);
+        syllabusEmbeddingService.ignoreNonStudyMoodleReferences(context.siteHost(), context.moodleCourseId());
         List<SyllabusChunk> evidence = new ArrayList<>(syllabusEvidence(context));
-        if (hasStudyReferences) {
-            List<float[]> queryEmbeddings = geminiEmbeddingClient.embed(List.of(question));
-            if (queryEmbeddings.size() != 1) {
-                throw new AiGenerationException("AI service returned an incomplete query embedding");
-            }
-            evidence.addAll(syllabusChunkRepository.findNearestMoodleReferenceForOwner(
-                    email,
-                    context.siteHost(),
-                    context.moodleCourseId(),
-                    topicId,
-                    queryEmbeddings.get(0),
-                    PageRequest.of(0, RETRIEVAL_LIMIT)).stream()
-                    .filter(this::isStudyChunk)
-                    .toList());
+        evidence.addAll(studyReferenceEvidence(context, evidence));
+        if (evidence.isEmpty()) {
+            evidence.addAll(retrieveReferenceEvidence(email, context, topicId, question));
         }
         if (evidence.isEmpty()) {
             return new SyllabusChatResponse(
@@ -165,26 +153,87 @@ public class MoodleUnitStudyService {
         return StudyMaterialClassifier.isStudyMaterial(document.getFileName(), chunk.getText());
     }
 
+    private List<SyllabusChunk> retrieveReferenceEvidence(
+            String email,
+            MoodleUnitStudyContext context,
+            long topicId,
+            String question) {
+        boolean hasStudyReferences = syllabusEmbeddingService.prepareMoodleReferenceDocuments(
+                context.siteHost(), context.moodleCourseId(), topicId);
+        if (!hasStudyReferences) {
+            return List.of();
+        }
+        List<float[]> queryEmbeddings = geminiEmbeddingClient.embed(List.of(question));
+        if (queryEmbeddings.size() != 1) {
+            throw new AiGenerationException("AI service returned an incomplete query embedding");
+        }
+        return syllabusChunkRepository.findNearestMoodleReferenceForOwner(
+                email,
+                context.siteHost(),
+                context.moodleCourseId(),
+                topicId,
+                queryEmbeddings.get(0),
+                PageRequest.of(0, RETRIEVAL_LIMIT)).stream()
+                .filter(this::isStudyChunk)
+                .toList();
+    }
+
     private List<SyllabusChunk> syllabusEvidence(MoodleUnitStudyContext context) {
+        return pageEvidence(context, "SYLLABUS", List.of());
+    }
+
+    private List<SyllabusChunk> studyReferenceEvidence(
+            MoodleUnitStudyContext context,
+            List<SyllabusChunk> existingEvidence) {
+        return pageEvidence(context, "REFERENCE", existingEvidence);
+    }
+
+    private List<SyllabusChunk> pageEvidence(
+            MoodleUnitStudyContext context,
+            String fileRole,
+            List<SyllabusChunk> existingEvidence) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         List<SyllabusChunk> evidence = new ArrayList<>();
-        long syntheticId = -1;
+        long syntheticId = existingEvidence.stream()
+                .map(SyllabusChunk::getId)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0L) + 1;
+        int usedCharacters = existingEvidence.stream()
+                .map(SyllabusChunk::getText)
+                .filter(StringUtils::hasText)
+                .mapToInt(String::length)
+                .sum();
         for (SyllabusDocument document : courseDocuments(email, context)) {
-            if (!"SYLLABUS".equals(document.getFileRole()) || document.getPages() == null) {
+            if (!fileRole.equals(document.getFileRole()) || document.getPages() == null) {
                 continue;
             }
-            for (SyllabusPage page : document.getPages()) {
-                if (page.getText() == null || page.getText().isBlank()) {
+            if ("REFERENCE".equals(fileRole)) {
+                if (document.getMoodleTopicId() != null && document.getMoodleTopicId() != context.topicId()) {
                     continue;
                 }
+                String documentText = documentText(document);
+                if (!StudyMaterialClassifier.isLearnerUpload(document.getMoodleTopicId())
+                        && StudyMaterialClassifier.isNonStudyMaterial(document.getFileName(), documentText)) {
+                    continue;
+                }
+            }
+            for (SyllabusPage page : document.getPages()) {
+                if (page.getText() == null || page.getText().isBlank() || usedCharacters >= STUDY_CONTENT_LIMIT) {
+                    continue;
+                }
+                int remaining = STUDY_CONTENT_LIMIT - usedCharacters;
+                String text = page.getText().length() <= remaining
+                        ? page.getText()
+                        : page.getText().substring(0, remaining);
                 SyllabusChunk chunk = new SyllabusChunk();
-                chunk.setId(syntheticId--);
+                chunk.setId(syntheticId++);
                 chunk.setDocument(document);
                 chunk.setPageNumber(page.getPageNumber());
-                chunk.setText(page.getText().length() <= STUDY_CONTENT_LIMIT
-                        ? page.getText()
-                        : page.getText().substring(0, STUDY_CONTENT_LIMIT));
+                chunk.setText(text);
                 evidence.add(chunk);
+                usedCharacters += text.length();
             }
         }
         return evidence;
