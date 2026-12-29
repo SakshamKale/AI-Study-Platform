@@ -204,8 +204,10 @@ Automatic unit-note generation runs only when the course has
 at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
 remains available. `GET /api/moodle/units/{topicId}` returns that unit's listed
 headings and any PDF uploaded for the unit. `POST /api/moodle/units/{topicId}/files`
-saves an owned PDF as unit reference material. Unit chat uses the syllabus plus
-study-note chunks from that course and PDFs uploaded for the selected unit.
+saves an owned PDF as unit reference material. Unit chat uses the saved syllabus
+and study-note text from that course and PDFs uploaded for the selected unit.
+When that text already exists, chat does not make a new Gemini embedding call.
+Answer generation still uses Gemini first and Grok fallback.
 Defaulter lists, attendance or name lists, marks sheets, and other non-study
 files are excluded from chat and note generation. Asking the unit chat to
 create notes saves a note for that unit. `DELETE /api/moodle/courses/{courseId}`
