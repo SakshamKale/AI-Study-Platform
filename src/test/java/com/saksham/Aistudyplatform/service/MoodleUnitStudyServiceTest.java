@@ -37,6 +37,7 @@ import com.saksham.Aistudyplatform.entity.NoteSource;
 import com.saksham.Aistudyplatform.entity.SyllabusChunk;
 import com.saksham.Aistudyplatform.entity.SyllabusDocument;
 import com.saksham.Aistudyplatform.entity.SyllabusPage;
+import com.saksham.Aistudyplatform.exception.AiRateLimitException;
 import com.saksham.Aistudyplatform.exception.TopicNotFoundException;
 import com.saksham.Aistudyplatform.repository.SyllabusChunkRepository;
 import com.saksham.Aistudyplatform.repository.SyllabusDocumentRepository;
@@ -170,7 +171,12 @@ class MoodleUnitStudyServiceTest {
         GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
         generated.setAnswer("An array stores items.");
         generated.setCitedChunkIds(List.of(5L));
-        when(syllabusAnswerGenerator.answer(eq("What is an array?"), eq(List.of(chunk)))).thenReturn(generated);
+        when(syllabusAnswerGenerator.answerUnitQuestion(
+                eq("What is an array?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of(chunk)))).thenReturn(generated);
 
         SyllabusChatRequest request = new SyllabusChatRequest();
         request.setQuestion("What is an array?");
@@ -181,7 +187,13 @@ class MoodleUnitStudyServiceTest {
         verify(syllabusChunkRepository).findNearestMoodleReferenceForOwner(
                 eq(EMAIL), eq("moodle.example.edu"), eq(12L), eq(21L), any(), any(Pageable.class));
         verify(syllabusChunkRepository, never()).findNearestAcrossDocumentsForOwner(any(), any(), any());
-        verify(syllabusAnswerGenerator).answer(eq("What is an array?"), eq(List.of(chunk)));
+        verify(syllabusAnswerGenerator).answerUnitQuestion(
+                eq("What is an array?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of(chunk)));
+        verify(syllabusAnswerGenerator, never()).answer(any(), anyList());
     }
 
     @Test
@@ -195,20 +207,37 @@ class MoodleUnitStudyServiceTest {
                         document("SYLLABUS", "syllabus.pdf", null, "An array stores items in order."),
                         document("REFERENCE", "week1.pdf", 21L, "Arrays have a fixed length."),
                         document("REFERENCE", "Defaulter List.pdf", null, "UNIQUE_DEFAULTER_TOKEN student names")));
+        when(noteService.getNotesByTopic(21L)).thenReturn(List.of(new NoteResponse(
+                8L, 21L, "Introduction notes", "SAVED_NOTE_TOKEN arrays have indexes.",
+                List.of("A"), List.of("B"), List.of("C"), null, NoteSource.AI, null, null)));
         GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
-        generated.setAnswer("An array stores items in order.");
+        generated.setAnswer("A generated explanation of arrays, not the raw syllabus text.");
         generated.setCitedChunkIds(List.of(1L));
-        when(syllabusAnswerGenerator.answer(eq("What is an array?"), anyList())).thenReturn(generated);
+        when(syllabusAnswerGenerator.answerUnitQuestion(
+                eq("What is an array?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                anyList())).thenReturn(generated);
 
         SyllabusChatRequest request = new SyllabusChatRequest();
         request.setQuestion("What is an array?");
         var response = service.askUnitQuestion(21L, request);
 
-        assertEquals("An array stores items in order.", response.getAnswer());
+        assertEquals("A generated explanation of arrays, not the raw syllabus text.", response.getAnswer());
+        assertFalse(response.getAnswer().equals("An array stores items in order."));
         assertEquals("syllabus.pdf", response.getCitations().get(0).fileName());
+        ArgumentCaptor<String> contextText = ArgumentCaptor.forClass(String.class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SyllabusChunk>> evidence = ArgumentCaptor.forClass(List.class);
-        verify(syllabusAnswerGenerator).answer(eq("What is an array?"), evidence.capture());
+        verify(syllabusAnswerGenerator).answerUnitQuestion(
+                eq("What is an array?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                contextText.capture(),
+                evidence.capture());
+        verify(syllabusAnswerGenerator, never()).answer(any(), anyList());
+        assertTrue(contextText.getValue().contains("SAVED_NOTE_TOKEN"));
         assertTrue(evidence.getValue().stream().anyMatch(chunk -> chunk.getText().contains("Arrays have a fixed length.")));
         assertFalse(evidence.getValue().stream().anyMatch(chunk -> chunk.getText().contains("UNIQUE_DEFAULTER_TOKEN")));
         verify(geminiEmbeddingClient, never()).embed(anyList());
@@ -267,6 +296,120 @@ class MoodleUnitStudyServiceTest {
         assertTrue(MoodleUnitStudyService.asksToCreateNotes("Create notes on this unit"));
         assertTrue(MoodleUnitStudyService.asksToCreateNotes("Please generate notes for the selected unit"));
         assertFalse(MoodleUnitStudyService.asksToCreateNotes("What is an array?"));
+    }
+
+    @Test
+    void summarizeIntentMatchesUnitPhrasesAndIgnoresConceptQuestions() {
+        assertTrue(MoodleUnitStudyService.asksToSummarizeUnit("Summarize the unit"));
+        assertTrue(MoodleUnitStudyService.asksToSummarizeUnit("please summarise this unit"));
+        assertTrue(MoodleUnitStudyService.asksToSummarizeUnit("Summarize"));
+        assertTrue(MoodleUnitStudyService.asksToSummarizeUnit("Give a summary of this unit"));
+        assertFalse(MoodleUnitStudyService.asksToSummarizeUnit("What is a summary of polymorphism?"));
+        assertFalse(MoodleUnitStudyService.asksToSummarizeUnit("What is an array?"));
+    }
+
+    @Test
+    void summarizingTheUnitReturnsFullGeneratedNotes() {
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L,
+                "Unit 1: Introduction\narrays\nloops"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of(document("SYLLABUS", "syllabus.pdf", null, "Unit 1: Introduction\narrays")));
+        GeneratedNotePayload payload = new GeneratedNotePayload();
+        payload.setTitle("Introduction");
+        payload.setSummary("This unit introduces arrays and loops.");
+        payload.setKeyConcepts(List.of("Arrays store items in a fixed order.", "Loops repeat a block of code."));
+        payload.setExamples(List.of("int[] values = {1, 2, 3};"));
+        payload.setPracticeQuestions(List.of("What is the index of the first array item?"));
+        payload.setDiagram("flowchart TD\nArray --> Loop");
+        when(noteGenerator.generate(eq("Java Programming"), eq("Introduction"), anyList(), anyString()))
+                .thenReturn(payload);
+
+        SyllabusChatRequest request = new SyllabusChatRequest();
+        request.setQuestion("Summarize the unit");
+        var response = service.askUnitQuestion(21L, request);
+
+        assertTrue(response.getAnswer().contains("Introduction"));
+        assertTrue(response.getAnswer().contains("This unit introduces arrays and loops."));
+        assertTrue(response.getAnswer().contains("Key concepts"));
+        assertTrue(response.getAnswer().contains("Arrays store items in a fixed order."));
+        assertTrue(response.getAnswer().contains("Examples"));
+        assertTrue(response.getAnswer().contains("Practice questions"));
+        assertTrue(response.getAnswer().contains("Diagram"));
+        assertFalse(response.getAnswer().contains("The PDF does not provide enough information to summarize a specific unit."));
+        verify(noteService, never()).saveGeneratedNote(eq(21L), any());
+        verify(syllabusAnswerGenerator, never()).answer(any(), anyList());
+        verify(syllabusAnswerGenerator, never()).answerUnitQuestion(any(), any(), any(), any(), anyList());
+        verify(geminiEmbeddingClient, never()).embed(anyList());
+    }
+
+    @Test
+    void otherQuestionsAlwaysGenerateEvenWithoutSavedFiles() {
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of());
+        when(syllabusEmbeddingService.prepareMoodleReferenceDocuments("moodle.example.edu", 12L, 21L)).thenReturn(false);
+        GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
+        generated.setAnswer("Polymorphism lets a subclass override a method.");
+        generated.setCitedChunkIds(List.of());
+        when(syllabusAnswerGenerator.answerUnitQuestion(
+                eq("What is polymorphism?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of()))).thenReturn(generated);
+
+        SyllabusChatRequest request = new SyllabusChatRequest();
+        request.setQuestion("What is polymorphism?");
+        var response = service.askUnitQuestion(21L, request);
+
+        assertEquals("Polymorphism lets a subclass override a method.", response.getAnswer());
+        verify(syllabusAnswerGenerator).answerUnitQuestion(
+                eq("What is polymorphism?"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of()));
+        verify(syllabusAnswerGenerator, never()).answer(any(), anyList());
+    }
+
+    @Test
+    void embeddingFailureStillGeneratesAUnitChatAnswer() {
+        when(contextStore.loadOwnedUnit(21L)).thenReturn(new MoodleUnitStudyContext(
+                21L, "Java Programming", "Introduction", "moodle.example.edu", 12L, "Unit 1: Introduction"));
+        when(syllabusDocumentRepository
+                .findByUserEmailAndSourceTypeAndMoodleSiteHostAndMoodleCourseIdOrderByFileNameAsc(
+                        EMAIL, "MOODLE", "moodle.example.edu", 12L))
+                .thenReturn(List.of());
+        when(syllabusEmbeddingService.prepareMoodleReferenceDocuments("moodle.example.edu", 12L, 21L)).thenReturn(true);
+        when(geminiEmbeddingClient.embed(List.of("Explain inheritance")))
+                .thenThrow(new AiRateLimitException("AI service is rate limited"));
+        GeneratedSyllabusAnswer generated = new GeneratedSyllabusAnswer();
+        generated.setAnswer("Inheritance lets a class reuse another class's fields and methods.");
+        generated.setCitedChunkIds(List.of());
+        when(syllabusAnswerGenerator.answerUnitQuestion(
+                eq("Explain inheritance"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of()))).thenReturn(generated);
+
+        SyllabusChatRequest request = new SyllabusChatRequest();
+        request.setQuestion("Explain inheritance");
+        var response = service.askUnitQuestion(21L, request);
+
+        assertEquals("Inheritance lets a class reuse another class's fields and methods.", response.getAnswer());
+        verify(syllabusAnswerGenerator).answerUnitQuestion(
+                eq("Explain inheritance"),
+                eq("Java Programming"),
+                eq("Introduction"),
+                anyString(),
+                eq(List.of()));
     }
 
     private SyllabusDocument document(String role, String fileName, Long topicId, String text) {

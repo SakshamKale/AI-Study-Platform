@@ -204,13 +204,15 @@ Automatic unit-note generation runs only when the course has
 at least one imported teacher note. On-demand `POST /api/moodle/units/{topicId}/notes`
 remains available. `GET /api/moodle/units/{topicId}` returns that unit's listed
 headings and any PDF uploaded for the unit. `POST /api/moodle/units/{topicId}/files`
-saves an owned PDF as unit reference material. Unit chat uses the saved syllabus
-and study-note text from that course and PDFs uploaded for the selected unit.
-When that text already exists, chat does not make a new Gemini embedding call.
-Answer generation still uses Gemini first and Grok fallback.
-Defaulter lists, attendance or name lists, marks sheets, and other non-study
-files are excluded from chat and note generation. Asking the unit chat to
-create notes saves a note for that unit. `DELETE /api/moodle/courses/{courseId}`
+saves an owned PDF as unit reference material. Unit chat uses saved syllabus
+and study-note text, saved notes, and PDFs uploaded for the selected unit as
+context, then Gemini generates the reply (Grok if Gemini fails). It does not
+return retrieved text as the answer. When that saved text already exists, chat
+does not make a new Gemini embedding call. Asking to summarize the unit
+generates full notes from the existing note generator. Other questions always
+generate. Defaulter lists, attendance or name lists, marks sheets, and other
+non-study files are excluded from chat and note generation. Asking the unit
+chat to create notes saves a note for that unit. `DELETE /api/moodle/courses/{courseId}`
 deletes an owned imported subject. Download URL validation keeps the raw encoded path so names
 such as `Java Practical Notes.pdf` stay downloadable. A repeated Moodle filename
 in one course is imported and listed once. There is no separate file picker.

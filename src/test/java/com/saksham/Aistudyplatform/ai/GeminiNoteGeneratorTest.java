@@ -262,6 +262,29 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
+    void unitNotePromptUsesStudyContentAsContextAndDoesNotRefuse() throws Exception {
+        TestContext context = testContext(0, API_KEY);
+        context.server.expect(requestTo(GENERATION_URL))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString("section in depth")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString("not the only source")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString(
+                                "Never say the PDF does not provide enough information")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value(
+                        org.hamcrest.Matchers.containsString("SHORT_SYLLABUS_TOKEN")))
+                .andRespond(withSuccess(geminiResponse(validPayload(null)), MediaType.APPLICATION_JSON));
+
+        context.generator.generate(
+                "Java Programming",
+                "Introduction",
+                List.of("arrays", "loops"),
+                "SHORT_SYLLABUS_TOKEN Unit 1 Introduction");
+        context.server.verify();
+    }
+
+    @Test
     void fallsBackToGrokWhenGeminiIsRateLimited() throws Exception {
         TestContext context = testContext(0, API_KEY);
         context.properties.setXaiApiKey("xai-safe-key");
