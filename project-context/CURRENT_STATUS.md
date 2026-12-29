@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, study workspace, complete unit heading, study chat composer, study workspace cleanup, and Render free-deploy prep are merged on `main`. This working tree restyles `/study`, simplifies `/study-plan`, and applies the same colors, type, spacing, and sharp controls to the other screens. Phase 8's manual browser verification and commit status remains as recorded below. Phase 10 has not started.
+- Phase 9 slices 1 through 8 and the later Moodle course-choice, syllabus, heading-search, one-topic-per-practical, hidden per-file import-error, study workspace, complete unit heading, study chat composer, study workspace cleanup, Render free-deploy prep, study-workspace look, README, and shared app restyle are merged on `main`. This working tree keeps Gemini as the first AI provider and adds optional Grok fallback when Gemini is rate limited or unavailable and `XAI_API_KEY` is set. Phase 8's manual browser verification and commit status remains as recorded below. Phase 10 has not started.
 
 ## What works now
 
@@ -101,6 +101,8 @@ On 2026-12-28, the study workspace look and study-plan form change passed **318 
 
 On 2026-12-28, the shared app restyle passed frontend `npm run lint` and `npm run build`. Backend tests were not rerun because this change is frontend CSS only. A browser check of `http://localhost:3001` showed the study-chat colors, type, spacing, and sharp controls on `/`, `/login`, `/register`, `/moodle`, `/topics`, `/subjects`, `/topics/[id]`, `/chat`, `/study`, and `/study-plan`. Login with the fixture account opened `/moodle`. The Moodle form, subjects list, subject detail, topic Notes/Quizzes/Flashcards tabs, PDF chat box, study workspace, and study-plan form were still present. A throwaway local registration returned `201`.
 
+On 2026-12-29, the Grok fallback change passed **324 tests**, 0 failures, 0 errors, and 0 skipped, using local PostgreSQL. Gemini remains the first provider. Unit chat, quiz, flashcard, and note generation fall back to Grok when Gemini is rate limited or unavailable and `XAI_API_KEY` is set. Embeddings stay on Gemini. Gemini and Grok HTTP calls are mocked in automated tests. A live Gemini rate-limit fallback to Grok remains unrecorded.
+
 ## Incomplete and planned work
 
 - Phase 1 remains formally narrowed: `subject` is a plain text field on `Topic`; an independent Subject model is deferred to a future phase if needed.
@@ -118,8 +120,8 @@ On 2026-12-28, the shared app restyle passed frontend `npm run lint` and `npm ru
 
 Phase 9 slices 1 through 8 are merged. Slice 8 extracts typed or image timetable details, lets the learner correct them, and continues through the existing unsaved planner draft. Backend validation remains authoritative for exam dates and owned unit matches. The draft is not saved until the existing Save action. Voice input remains deferred. The Moodle token is not saved or logged.
 
-After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen, opened a study workspace after Moodle import, rejoined wrapped syllabus lines so the right panel shows complete unit headings, kept the chat composer at the bottom of the center column, used only the syllabus and study notes for unit chat and note generation, added confirmed delete for a chat and a subject on `/study`, and saved unit notes when the chat is asked to create them. Render free-deploy files and configurable database and frontend API origins are merged. This working tree restyles `/study` and simplifies `/study-plan` so the learner enters hours per day and the exam date, may upload a timetable file, and sees the saved plan text without a draft screen. Generated AI note placement is still undecided. Phase 10 has not started.
+After Phase 9, the learner chooses which Moodle courses to import. Later merged changes import the course syllabus even when the course has no teacher notes, read Practical No headings as topics, and create one topic per practical when those headings share one line. Later merged work hid per-file Moodle import failures on the finished import screen, opened a study workspace after Moodle import, rejoined wrapped syllabus lines so the right panel shows complete unit headings, kept the chat composer at the bottom of the center column, used only the syllabus and study notes for unit chat and note generation, added confirmed delete for a chat and a subject on `/study`, and saved unit notes when the chat is asked to create them. Render free-deploy files and configurable database and frontend API origins are merged. The study workspace look, simplified `/study-plan` form, README, and shared app restyle are merged. This working tree keeps Gemini as the first AI provider and adds optional Grok fallback when Gemini is rate limited or unavailable and `XAI_API_KEY` is set. Generated AI note placement is still undecided. Phase 10 has not started.
 
 ## Next development task
 
-Next, review the study workspace look and the simplified study-plan form. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10.
+Next, review the Grok fallback after Gemini rate-limit or unavailable failures. Separate earlier review work remains for Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 live checks. Do not start Phase 10.

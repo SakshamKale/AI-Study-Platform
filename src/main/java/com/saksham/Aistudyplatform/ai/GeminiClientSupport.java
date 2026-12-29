@@ -4,6 +4,7 @@ import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -105,14 +106,225 @@ final class GeminiClientSupport {
             String operationLabel,
             String requestBody,
             Function<String, T> responseParser) {
-        return postWithRetriesAtUrl(
+        try {
+            return postWithRetriesAtUrl(
+                    aiProperties,
+                    restClientBuilder,
+                    logger,
+                    operationLabel,
+                    generationUrl(aiProperties),
+                    requestBody,
+                    responseParser);
+        } catch (RuntimeException exception) {
+            return fallbackOrRethrow(
+                    aiProperties,
+                    restClientBuilder,
+                    logger,
+                    operationLabel,
+                    requestBody,
+                    responseParser,
+                    exception);
+        }
+    }
+
+    static <T> T fallbackOrRethrow(
+            AiProperties aiProperties,
+            RestClient.Builder restClientBuilder,
+            Logger logger,
+            String operationLabel,
+            String requestBody,
+            Function<String, T> responseParser,
+            RuntimeException original) {
+        if (!isGrokFallbackEligible(original)) {
+            throw original;
+        }
+        Optional<T> fallback = tryGrokFallback(
                 aiProperties,
                 restClientBuilder,
                 logger,
                 operationLabel,
-                generationUrl(aiProperties),
                 requestBody,
                 responseParser);
+        if (fallback.isPresent()) {
+            return fallback.get();
+        }
+        throw original;
+    }
+
+    static boolean isGrokFallbackEligible(RuntimeException exception) {
+        if (exception instanceof AiRateLimitException || exception instanceof AiTimeoutException) {
+            return true;
+        }
+        if (!(exception instanceof AiGenerationException)) {
+            return false;
+        }
+        String message = exception.getMessage();
+        return "AI service returned an unsuccessful response".equals(message)
+                || "AI service could not be reached".equals(message)
+                || "AI service request failed".equals(message);
+    }
+
+    static <T> Optional<T> tryGrokFallback(
+            AiProperties aiProperties,
+            RestClient.Builder restClientBuilder,
+            Logger logger,
+            String operationLabel,
+            String requestBody,
+            Function<String, T> responseParser) {
+        if (!StringUtils.hasText(aiProperties.getXaiApiKey())) {
+            return Optional.empty();
+        }
+        String prompt = textPrompt(requestBody);
+        if (!StringUtils.hasText(prompt)) {
+            return Optional.empty();
+        }
+        try {
+            String grokBody = grokRequestBody(aiProperties, prompt, expectsJson(requestBody));
+            String responseBody = restClientBuilder.build()
+                    .post()
+                    .uri(grokUrl(aiProperties))
+                    .header("Authorization", "Bearer " + aiProperties.getXaiApiKey())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(grokBody)
+                    .retrieve()
+                    .body(String.class);
+            String text = extractGrokText(responseBody);
+            if (!StringUtils.hasText(text)) {
+                logger.warn("Grok {} fallback returned no usable text", operationLabel);
+                return Optional.empty();
+            }
+            logger.warn("Gemini {} failed; answered with Grok fallback", operationLabel);
+            return Optional.of(responseParser.apply(wrapAsGeminiResponse(text)));
+        } catch (AiGenerationException exception) {
+            throw exception;
+        } catch (RestClientException exception) {
+            logger.warn("Grok {} fallback failed: {}", operationLabel, exceptionType(exception));
+            return Optional.empty();
+        }
+    }
+
+    private static String grokUrl(AiProperties aiProperties) {
+        String baseUrl = StringUtils.hasText(aiProperties.getXaiBaseUrl())
+                ? aiProperties.getXaiBaseUrl()
+                : "https://api.x.ai/v1";
+        return baseUrl.replaceAll("/+$", "") + "/chat/completions";
+    }
+
+    private static String grokRequestBody(AiProperties aiProperties, String prompt, boolean json) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("model", StringUtils.hasText(aiProperties.getXaiModel())
+                ? aiProperties.getXaiModel()
+                : "grok-4.7");
+        String content = json
+                ? prompt + "\nReturn only valid JSON. Do not wrap the JSON in Markdown fences."
+                : prompt;
+        request.put("messages", java.util.List.of(Map.of("role", "user", "content", content)));
+        if (json) {
+            request.put("response_format", Map.of("type", "json_object"));
+        }
+        try {
+            return new ObjectMapper().writeValueAsString(request);
+        } catch (JacksonException exception) {
+            throw new AiGenerationException("Could not prepare Grok fallback request", exception);
+        }
+    }
+
+    private static String textPrompt(String requestBody) {
+        if (!StringUtils.hasText(requestBody)) {
+            return "";
+        }
+        try {
+            JsonNode contents = new ObjectMapper().readTree(requestBody).path("contents");
+            if (!contents.isArray()) {
+                return "";
+            }
+            StringBuilder prompt = new StringBuilder();
+            for (JsonNode content : contents) {
+                JsonNode parts = content.path("parts");
+                if (!parts.isArray()) {
+                    continue;
+                }
+                for (JsonNode part : parts) {
+                    if (part.has("inlineData") || part.has("inline_data") || part.has("fileData")) {
+                        return "";
+                    }
+                    String text = part.path("text").asText("");
+                    if (StringUtils.hasText(text)) {
+                        if (!prompt.isEmpty()) {
+                            prompt.append('\n');
+                        }
+                        prompt.append(text);
+                    }
+                }
+            }
+            return prompt.toString();
+        } catch (JacksonException exception) {
+            return "";
+        }
+    }
+
+    private static boolean expectsJson(String requestBody) {
+        try {
+            String mimeType = new ObjectMapper().readTree(requestBody)
+                    .path("generationConfig")
+                    .path("responseMimeType")
+                    .asText("");
+            return "application/json".equals(mimeType);
+        } catch (JacksonException exception) {
+            return false;
+        }
+    }
+
+    private static String extractGrokText(String responseBody) {
+        if (!StringUtils.hasText(responseBody)) {
+            return "";
+        }
+        try {
+            JsonNode content = new ObjectMapper().readTree(responseBody)
+                    .path("choices")
+                    .path(0)
+                    .path("message")
+                    .path("content");
+            String text = content.isArray() ? joinContentParts(content) : content.asText("");
+            return stripMarkdownFence(text);
+        } catch (JacksonException exception) {
+            return "";
+        }
+    }
+
+    private static String joinContentParts(JsonNode content) {
+        StringBuilder text = new StringBuilder();
+        for (JsonNode part : content) {
+            String value = part.path("text").asText("");
+            if (StringUtils.hasText(value)) {
+                text.append(value);
+            }
+        }
+        return text.toString();
+    }
+
+    private static String stripMarkdownFence(String text) {
+        String trimmed = text == null ? "" : text.trim();
+        if (!trimmed.startsWith("```")) {
+            return trimmed;
+        }
+        int firstNewline = trimmed.indexOf('\n');
+        if (firstNewline < 0) {
+            return trimmed;
+        }
+        String withoutStart = trimmed.substring(firstNewline + 1);
+        int fence = withoutStart.lastIndexOf("```");
+        return fence < 0 ? withoutStart.trim() : withoutStart.substring(0, fence).trim();
+    }
+
+    private static String wrapAsGeminiResponse(String text) {
+        try {
+            return new ObjectMapper().writeValueAsString(Map.of(
+                    "candidates", java.util.List.of(Map.of(
+                            "content", Map.of("parts", java.util.List.of(Map.of("text", text)))))));
+        } catch (JacksonException exception) {
+            throw new AiGenerationException("Could not read Grok fallback response", exception);
+        }
     }
 
     static <T> T postWithRetriesAtUrl(

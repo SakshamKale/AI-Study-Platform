@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withTooManyRequests;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.springframework.web.client.RestClient;
 
 import com.saksham.Aistudyplatform.dto.GeneratedQuizPayload;
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
+import com.saksham.Aistudyplatform.exception.AiRateLimitException;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -29,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class GeminiQuizGeneratorTest {
     private static final String URL = "https://gemini.example.test/v1beta/models/test-model:generateContent";
+    private static final String GROK_URL = "https://xai.example.test/v1/chat/completions";
     private final ObjectMapper mapper = new JsonMapper();
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
@@ -69,7 +72,44 @@ class GeminiQuizGeneratorTest {
         context.server.verify();
     }
 
+    @Test
+    void fallsBackToGrokWhenGeminiIsRateLimited() throws Exception {
+        TestContext context = fallbackContext();
+        context.server.expect(requestTo(URL))
+                .andRespond(withTooManyRequests());
+        context.server.expect(requestTo(GROK_URL))
+                .andExpect(header("Authorization", "Bearer xai-safe-key"))
+                .andExpect(jsonPath("$.model").value("grok-test"))
+                .andExpect(jsonPath("$.messages[0].content").value(
+                        org.hamcrest.Matchers.containsString("Collections")))
+                .andRespond(withSuccess(grokResponse(quizJson(5)), MediaType.APPLICATION_JSON));
+
+        GeneratedQuizPayload payload = context.generator.generate("Java", "Collections", "Study context");
+
+        assertEquals(5, payload.getQuestions().size());
+        context.server.verify();
+    }
+
+    @Test
+    void keepsGeminiRateLimitWhenGrokKeyIsMissing() {
+        TestContext context = context("safe-key");
+        context.server.expect(requestTo(URL))
+                .andRespond(withTooManyRequests());
+
+        assertThrows(AiRateLimitException.class,
+                () -> context.generator.generate("Java", "Collections", ""));
+        context.server.verify();
+    }
+
     private TestContext context(String apiKey) {
+        return context(apiKey, false);
+    }
+
+    private TestContext fallbackContext() {
+        return context("safe-key", true);
+    }
+
+    private TestContext context(String apiKey, boolean grokFallback) {
         AiProperties properties = new AiProperties();
         properties.setApiKey(apiKey);
         properties.setBaseUrl("https://gemini.example.test");
@@ -80,6 +120,11 @@ class GeminiQuizGeneratorTest {
         properties.setRetryDelayMs(0);
         properties.setMaxOutputTokens(512);
         properties.setThinkingLevel("minimal");
+        if (grokFallback) {
+            properties.setXaiApiKey("xai-safe-key");
+            properties.setXaiBaseUrl("https://xai.example.test/v1");
+            properties.setXaiModel("grok-test");
+        }
         RestClient.Builder builder = RestClient.builder();
         GeminiQuizGenerator generator = new GeminiQuizGenerator(properties, builder, mapper, validator);
         return new TestContext(generator, MockRestServiceServer.bindTo(builder).build());
@@ -100,6 +145,10 @@ class GeminiQuizGeneratorTest {
     private String geminiResponse(String text) throws JacksonException {
         return mapper.writeValueAsString(Map.of("candidates", List.of(Map.of("content",
                 Map.of("parts", List.of(Map.of("text", text)))))));
+    }
+
+    private String grokResponse(String text) throws JacksonException {
+        return mapper.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("content", text)))));
     }
 
     private record TestContext(GeminiQuizGenerator generator, MockRestServiceServer server) { }

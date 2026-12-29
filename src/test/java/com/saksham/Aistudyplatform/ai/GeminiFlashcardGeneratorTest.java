@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServiceUnavailable;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.LinkedHashMap;
@@ -28,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class GeminiFlashcardGeneratorTest {
     private static final String URL = "https://gemini.example.test/v1beta/models/test-model:generateContent";
+    private static final String GROK_URL = "https://xai.example.test/v1/chat/completions";
     private final ObjectMapper mapper = new JsonMapper();
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
@@ -74,7 +76,30 @@ class GeminiFlashcardGeneratorTest {
         context.server.verify();
     }
 
+    @Test
+    void fallsBackToGrokWhenGeminiIsUnavailable() throws Exception {
+        TestContext context = fallbackContext();
+        context.server.expect(requestTo(URL))
+                .andRespond(withServiceUnavailable());
+        context.server.expect(requestTo(GROK_URL))
+                .andExpect(header("Authorization", "Bearer xai-safe-key"))
+                .andRespond(withSuccess(grokResponse(cardsJson(5, false)), MediaType.APPLICATION_JSON));
+
+        GeneratedFlashcardsPayload payload = context.generator.generate("Java", "Collections", "List note");
+
+        assertEquals(5, payload.getFlashcards().size());
+        context.server.verify();
+    }
+
     private TestContext context(String apiKey) {
+        return context(apiKey, false);
+    }
+
+    private TestContext fallbackContext() {
+        return context("safe-key", true);
+    }
+
+    private TestContext context(String apiKey, boolean grokFallback) {
         AiProperties properties = new AiProperties();
         properties.setApiKey(apiKey);
         properties.setBaseUrl("https://gemini.example.test");
@@ -85,6 +110,11 @@ class GeminiFlashcardGeneratorTest {
         properties.setRetryDelayMs(0);
         properties.setMaxOutputTokens(512);
         properties.setThinkingLevel("minimal");
+        if (grokFallback) {
+            properties.setXaiApiKey("xai-safe-key");
+            properties.setXaiBaseUrl("https://xai.example.test/v1");
+            properties.setXaiModel("grok-test");
+        }
         RestClient.Builder builder = RestClient.builder();
         GeminiFlashcardGenerator generator = new GeminiFlashcardGenerator(properties, builder, mapper, validator);
         return new TestContext(generator, MockRestServiceServer.bindTo(builder).build());
@@ -103,6 +133,10 @@ class GeminiFlashcardGeneratorTest {
     private String geminiResponse(String text) throws JacksonException {
         return mapper.writeValueAsString(Map.of("candidates", List.of(Map.of("content",
                 Map.of("parts", List.of(Map.of("text", text)))))));
+    }
+
+    private String grokResponse(String text) throws JacksonException {
+        return mapper.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("content", text)))));
     }
 
     private record TestContext(GeminiFlashcardGenerator generator, MockRestServiceServer server) { }

@@ -74,55 +74,66 @@ public class GeminiNoteGenerator implements NoteGenerator {
         String requestBody = serializeRequest(subject, topic, syllabusTopics, studyContent);
         int maxAttempts = Math.max(0, aiProperties.getMaxRetries()) + 1;
 
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                String responseBody = restClientBuilder.build()
-                        .post()
-                        .uri(generationUrl())
-                        .header("x-goog-api-key", aiProperties.getApiKey())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(requestBody)
-                        .retrieve()
-                        .body(String.class);
+        try {
+            for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                try {
+                    String responseBody = restClientBuilder.build()
+                            .post()
+                            .uri(generationUrl())
+                            .header("x-goog-api-key", aiProperties.getApiKey())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(requestBody)
+                            .retrieve()
+                            .body(String.class);
 
-                return parseAndValidate(responseBody);
-            } catch (RestClientResponseException exception) {
-                int status = exception.getStatusCode().value();
-                LOGGER.warn("Gemini response failure (attempt {}/{}; status={}): {}",
-                        attempt, maxAttempts, status, exceptionType(exception));
-                if (isTransientStatus(status) && attempt < maxAttempts) {
-                    waitBeforeRetry();
-                    continue;
-                }
+                    return parseAndValidate(responseBody);
+                } catch (RestClientResponseException exception) {
+                    int status = exception.getStatusCode().value();
+                    LOGGER.warn("Gemini response failure (attempt {}/{}; status={}): {}",
+                            attempt, maxAttempts, status, exceptionType(exception));
+                    if (isTransientStatus(status) && attempt < maxAttempts) {
+                        waitBeforeRetry();
+                        continue;
+                    }
 
-                if (status == 429) {
-                    throw new AiRateLimitException("AI service is rate limited");
-                }
-                throw new AiGenerationException("AI service returned an unsuccessful response", exception);
-            } catch (RestClientException exception) {
-                boolean isTimeout = hasTimeoutCause(exception);
-                boolean retryable = !isTimeout && exception instanceof ResourceAccessException;
-                LOGGER.warn("Gemini client failure (attempt {}/{}): {}",
-                        attempt, maxAttempts, exceptionType(exception));
-                if (retryable && attempt < maxAttempts) {
-                    waitBeforeRetry();
-                    continue;
-                }
+                    if (status == 429) {
+                        throw new AiRateLimitException("AI service is rate limited");
+                    }
+                    throw new AiGenerationException("AI service returned an unsuccessful response", exception);
+                } catch (RestClientException exception) {
+                    boolean isTimeout = hasTimeoutCause(exception);
+                    boolean retryable = !isTimeout && exception instanceof ResourceAccessException;
+                    LOGGER.warn("Gemini client failure (attempt {}/{}): {}",
+                            attempt, maxAttempts, exceptionType(exception));
+                    if (retryable && attempt < maxAttempts) {
+                        waitBeforeRetry();
+                        continue;
+                    }
 
-                if (isTimeout) {
-                    throw new AiTimeoutException("AI service timed out");
+                    if (isTimeout) {
+                        throw new AiTimeoutException("AI service timed out");
+                    }
+                    if (exception instanceof ResourceAccessException) {
+                        throw new AiGenerationException("AI service could not be reached", exception);
+                    }
+                    throw new AiGenerationException("AI service request failed", exception);
+                } catch (AiGenerationException exception) {
+                    LOGGER.warn("Gemini response validation failure: {}", exception.getMessage());
+                    throw exception;
                 }
-                if (exception instanceof ResourceAccessException) {
-                    throw new AiGenerationException("AI service could not be reached", exception);
-                }
-                throw new AiGenerationException("AI service request failed", exception);
-            } catch (AiGenerationException exception) {
-                LOGGER.warn("Gemini response validation failure: {}", exception.getMessage());
-                throw exception;
             }
-        }
 
-        throw new AiGenerationException("AI service request failed");
+            throw new AiGenerationException("AI service request failed");
+        } catch (RuntimeException exception) {
+            return GeminiClientSupport.fallbackOrRethrow(
+                    aiProperties,
+                    restClientBuilder,
+                    LOGGER,
+                    "note",
+                    requestBody,
+                    this::parseAndValidate,
+                    exception);
+        }
     }
 
     private String exceptionType(Throwable exception) {
