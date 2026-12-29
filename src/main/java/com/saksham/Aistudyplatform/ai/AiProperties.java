@@ -20,6 +20,9 @@ public class AiProperties {
     private int maxOutputTokens;
     private Integer thinkingBudget;
     private String thinkingLevel;
+    private String xaiApiKey = "";
+    private String xaiBaseUrl = "https://api.x.ai/v1";
+    private String xaiModel = "grok-4.7";
 
     public String getApiKey() {
         return apiKey;
@@ -123,5 +126,29 @@ public class AiProperties {
 
     public void setThinkingLevel(String thinkingLevel) {
         this.thinkingLevel = thinkingLevel;
+    }
+
+    public String getXaiApiKey() {
+        return xaiApiKey;
+    }
+
+    public void setXaiApiKey(String xaiApiKey) {
+        this.xaiApiKey = xaiApiKey;
+    }
+
+    public String getXaiBaseUrl() {
+        return xaiBaseUrl;
+    }
+
+    public void setXaiBaseUrl(String xaiBaseUrl) {
+        this.xaiBaseUrl = xaiBaseUrl;
+    }
+
+    public String getXaiModel() {
+        return xaiModel;
+    }
+
+    public void setXaiModel(String xaiModel) {
+        this.xaiModel = xaiModel;
     }
 }

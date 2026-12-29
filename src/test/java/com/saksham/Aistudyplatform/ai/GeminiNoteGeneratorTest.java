@@ -262,6 +262,27 @@ class GeminiNoteGeneratorTest {
     }
 
     @Test
+    void fallsBackToGrokWhenGeminiIsRateLimited() throws Exception {
+        TestContext context = testContext(0, API_KEY);
+        context.properties.setXaiApiKey("xai-safe-key");
+        context.properties.setXaiBaseUrl("https://xai.example.test/v1");
+        context.properties.setXaiModel("grok-test");
+        context.server.expect(requestTo(GENERATION_URL))
+                .andRespond(withTooManyRequests());
+        context.server.expect(requestTo("https://xai.example.test/v1/chat/completions"))
+                .andExpect(header("Authorization", "Bearer xai-safe-key"))
+                .andRespond(withSuccess(
+                        objectMapper.writeValueAsString(Map.of(
+                                "choices", List.of(Map.of("message", Map.of("content", validPayload(null)))))),
+                        MediaType.APPLICATION_JSON));
+
+        GeneratedNotePayload payload = context.generator.generate("Java", "Collections");
+
+        assertEquals("Algorithms", payload.getTitle());
+        context.server.verify();
+    }
+
+    @Test
     void blankApiKeyFailsBeforeMakingHttpRequest() {
         TestContext context = testContext(2, "  ");
 
@@ -286,7 +307,7 @@ class GeminiNoteGeneratorTest {
         GeminiNoteGenerator generator = new GeminiNoteGenerator(
                 properties, builder, objectMapper, validator);
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        return new TestContext(generator, server);
+        return new TestContext(generator, server, properties);
     }
 
     private String validPayload(String diagram) throws JacksonException {
@@ -306,6 +327,9 @@ class GeminiNoteGeneratorTest {
                 + "}]}}]}";
     }
 
-    private record TestContext(GeminiNoteGenerator generator, MockRestServiceServer server) {
+    private record TestContext(
+            GeminiNoteGenerator generator,
+            MockRestServiceServer server,
+            AiProperties properties) {
     }
 }

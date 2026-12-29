@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withTooManyRequests;
 
 import java.util.List;
 
@@ -15,6 +16,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import com.saksham.Aistudyplatform.exception.AiGenerationException;
+import com.saksham.Aistudyplatform.exception.AiRateLimitException;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -62,6 +64,19 @@ class GeminiEmbeddingClientTest {
     }
 
     @Test
+    void rateLimitDoesNotFallBackToGrok() {
+        TestContext context = testContext(API_KEY, 3);
+        context.properties.setXaiApiKey("xai-safe-key");
+        context.properties.setXaiBaseUrl("https://xai.example.test/v1");
+        context.server.expect(requestTo(URL))
+                .andRespond(withTooManyRequests());
+
+        assertThrows(AiRateLimitException.class,
+                () -> context.client.embed(List.of("title: java.pdf | text: Classes")));
+        context.server.verify();
+    }
+
+    @Test
     void blankApiKeyFailsWithoutSendingRequest() {
         TestContext context = testContext(" ", 3);
 
@@ -84,9 +99,12 @@ class GeminiEmbeddingClientTest {
         RestClient.Builder builder = RestClient.builder();
         GeminiEmbeddingClient client = new GeminiEmbeddingClient(properties, builder, new JsonMapper());
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        return new TestContext(client, server);
+        return new TestContext(client, server, properties);
     }
 
-    private record TestContext(GeminiEmbeddingClient client, MockRestServiceServer server) {
+    private record TestContext(
+            GeminiEmbeddingClient client,
+            MockRestServiceServer server,
+            AiProperties properties) {
     }
 }

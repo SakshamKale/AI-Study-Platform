@@ -11,7 +11,7 @@ Local defaults stay the same:
 - Database: `jdbc:postgresql://localhost:5432/ai_study_platform`
 - Frontend rewrite: `/backend-api/*` goes to `BACKEND_API_ORIGIN`, which defaults to `http://localhost:8080`
 
-Keep using the existing local environment variables `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, and `GEMINI_API_KEY`.
+Keep using the existing local environment variables `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, and `GEMINI_API_KEY`. `XAI_API_KEY` is optional and is used only when Gemini is rate limited or unavailable.
 
 ## Services to create on Render
 
@@ -38,7 +38,8 @@ Do not commit secret values. Enter them only in the local environment or the Ren
 | `DB_USERNAME` | Database user. |
 | `DB_PASSWORD` | Database password. |
 | `JWT_SECRET` | Base64-encoded JWT signing secret. |
-| `GEMINI_API_KEY` | Gemini API key. |
+| `GEMINI_API_KEY` | Gemini API key. Gemini stays the first provider. |
+| `XAI_API_KEY` | Optional xAI Grok API key. Used only when Gemini returns a rate limit or unavailable response. |
 | `PORT` | HTTP port. Local default `8080`. Render sets this automatically. |
 
 ### Frontend
@@ -54,9 +55,10 @@ Do not commit secret values. Enter them only in the local environment or the Ren
 If the services are created by hand, enter:
 
 - `GEMINI_API_KEY`
+- `XAI_API_KEY` if Grok fallback should be available
 - `JWT_SECRET` as a Base64 value
 - `DB_USERNAME` and `DB_PASSWORD` from the Render Postgres instance
 - `DB_URL` or `DATABASE_URL` from the Render Postgres connection string
 - `BACKEND_API_ORIGIN` as the backend public HTTPS URL
 
-If the Blueprint is applied, Render can fill the database values and generate `JWT_SECRET`. `GEMINI_API_KEY` still has to be entered because it is marked `sync: false`.
+If the Blueprint is applied, Render can fill the database values and generate `JWT_SECRET`. `GEMINI_API_KEY` still has to be entered because it is marked `sync: false`. Enter `XAI_API_KEY` as well if Grok fallback should be available.

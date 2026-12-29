@@ -73,6 +73,7 @@ The backend reads process environment variables. It does not load a `.env` file 
 | `DB_PASSWORD` | PostgreSQL password |
 | `JWT_SECRET` | Base64-encoded JWT signing secret |
 | `GEMINI_API_KEY` | Gemini API key |
+| `XAI_API_KEY` | Optional xAI Grok key used only when Gemini is rate limited or unavailable |
 | `DB_URL` | Optional JDBC or Postgres URL. Defaults to `jdbc:postgresql://localhost:5432/ai_study_platform` |
 | `DATABASE_URL` | Optional. Used when `DB_URL` is unset |
 | `PORT` | Optional backend port. Defaults to `8080` |

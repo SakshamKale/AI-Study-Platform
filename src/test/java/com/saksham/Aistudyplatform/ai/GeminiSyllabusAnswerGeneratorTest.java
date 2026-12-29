@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withTooManyRequests;
 
 import java.util.List;
 
@@ -26,6 +27,7 @@ class GeminiSyllabusAnswerGeneratorTest {
     private static final String BASE_URL = "https://gemini.example.test";
     private static final String API_KEY = "test-api-key";
     private static final String URL = BASE_URL + "/v1beta/models/gemini-test:generateContent";
+    private static final String GROK_URL = "https://xai.example.test/v1/chat/completions";
 
     @Test
     void sendsQuestionAndRetrievedEvidenceAndParsesPageCitations() {
@@ -54,6 +56,26 @@ class GeminiSyllabusAnswerGeneratorTest {
     }
 
     @Test
+    void fallsBackToGrokWhenGeminiIsRateLimited() {
+        TestContext context = fallbackContext();
+        SyllabusChunk evidence = chunk(4, "A class defines fields and methods.");
+        ReflectionTestUtils.setField(evidence, "id", 10L);
+        context.server.expect(requestTo(URL))
+                .andRespond(withTooManyRequests());
+        context.server.expect(requestTo(GROK_URL))
+                .andExpect(header("Authorization", "Bearer xai-safe-key"))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"content\":\"{\\\"answer\\\":\\\"A class defines fields and methods.\\\",\\\"citedChunkIds\\\":[10]}\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        var answer = context.generator.answer("What is a class?", List.of(evidence));
+
+        assertEquals("A class defines fields and methods.", answer.getAnswer());
+        assertEquals(List.of(10L), answer.getCitedChunkIds());
+        context.server.verify();
+    }
+
+    @Test
     void rejectsMalformedStructuredAnswer() {
         TestContext context = testContext();
         context.server.expect(requestTo(URL))
@@ -67,6 +89,14 @@ class GeminiSyllabusAnswerGeneratorTest {
     }
 
     private TestContext testContext() {
+        return testContext(false);
+    }
+
+    private TestContext fallbackContext() {
+        return testContext(true);
+    }
+
+    private TestContext testContext(boolean grokFallback) {
         AiProperties properties = new AiProperties();
         properties.setApiKey(API_KEY);
         properties.setBaseUrl(BASE_URL);
@@ -75,6 +105,11 @@ class GeminiSyllabusAnswerGeneratorTest {
         properties.setReadTimeoutMs(1000);
         properties.setMaxRetries(0);
         properties.setRetryDelayMs(0);
+        if (grokFallback) {
+            properties.setXaiApiKey("xai-safe-key");
+            properties.setXaiBaseUrl("https://xai.example.test/v1");
+            properties.setXaiModel("grok-test");
+        }
         RestClient.Builder builder = RestClient.builder();
         GeminiSyllabusAnswerGenerator generator = new GeminiSyllabusAnswerGenerator(
                 properties, builder, new JsonMapper(), Validation.buildDefaultValidatorFactory().getValidator());
